@@ -8,12 +8,33 @@ Claude skills  ->  GitHub (main)  ->  staging theme (draft)  ->  pdp-sync  ->  l
                          +----------------- pull (live wins) --------+
 ```
 
-## Status
+## Use
 
-Planning done, nothing built yet. Branch `feat/sp-4782-sync-app`.
+Node 22.18+ (runs the TypeScript directly), Shopify CLI 4.x installed globally, git with push access to the staging repo.
 
-- `docs/PLAN.md`: what exists today, what the research changed, the design, open questions for Henry.
-- `docs/IMPLEMENT-PROMPT.md`: the brief to paste into a new Claude Opus 5.5 session opened in this folder.
+```
+npm install
+node src/cli.ts status        --store ripping
+node src/cli.ts pull          --store ripping [--dry-run]
+node src/cli.ts plan          --store ripping --template templates/product.<slug>.json [--include <file>...]
+node src/cli.ts push          --store ripping --template templates/product.<slug>.json [--include <file>...]
+node src/cli.ts publish       --store ripping --push <push id> --product <handle>
+node src/cli.ts checkout-test --store ripping --url https://wellnessplanned.com/products/<handle>
+node src/cli.ts rollback      --store ripping --push <push id>
+npm test && npm run check
+```
+
+- Store facts live in `stores/<store>.json`; nothing else names a store.
+- The app keeps its own clone of the staging repo under `work/<store>/staging` (no line ending conversion) and its state in that repo under `.page-clone/` (`live.lock.json`, `owned.json`, `pushes/<id>.json`).
+- Theme I/O goes through Shopify CLI: the CLI login locally, `SHOPIFY_CLI_THEME_TOKEN` (Theme Access) in CI. Any `SHOPIFY_FLAG_*` variable is dropped before the CLI runs.
+- Writing to a live-role theme, and changing a product (`publish`, the product step of `rollback`), needs `PDP_SYNC_ALLOW_LIVE=1` set by a person for that one command. Named unpublished themes are refused; CLI development themes are allowed, for rehearsals.
+- `publish` needs `PDP_SYNC_CLIENT_ID` and `PDP_SYNC_CLIENT_SECRET` (custom app "PDP Sync", `read_products`, `write_products`).
+
+## Files
+
+- `src/rules.ts`: the rules of `docs/PLAN.md` section 4 as pure functions (comparison, pull merge, push guard, PDP file discovery, proofs). Tests in `src/rules.test.ts`.
+- `src/shopify.ts`, `src/staging.ts`: Shopify CLI and git. `src/publish.ts`: Admin GraphQL product step. `src/checkout.ts`: Playwright checkout test. `src/cli.ts`: the commands.
+- `docs/PLAN.md`: what exists, what the research changed, the design, open questions for Henry. `docs/REHEARSAL.md`: what was proven on a development theme.
 - `CLAUDE.md`: rules every agent working here follows.
 
 ## The staging / live rules (Kyle, 2 Dec 2026)

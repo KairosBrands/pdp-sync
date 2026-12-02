@@ -1,0 +1,118 @@
+# Runs pdp-sync for a person who starts it by hand. Anything that writes to the live store waits for a named reviewer.
+#
+# Set up by the repo admin (Henry), not by this file:
+#   Environment "pdp-sync-read": deployment branches limited to main. Secrets: SHOPIFY_CLI_THEME_TOKEN, STAGING_REPO_TOKEN.
+#   Environment "pdp-sync-live": deployment branches limited to main, required reviewers. Secrets: SHOPIFY_CLI_THEME_TOKEN,
+#     STAGING_REPO_TOKEN, PDP_SYNC_CLIENT_ID, PDP_SYNC_CLIENT_SECRET.
+#   SHOPIFY_CLI_THEME_TOKEN: a Theme Access password issued for this app only. Shopify has no read-only or per-theme
+#     password, so the read environment holds a write-capable one too; put reviewers on "pdp-sync-read" as well if that matters.
+#   STAGING_REPO_TOKEN: a token that may push to main of the store's theme repo (pull and the state commits need it).
+name: pdp-sync
+
+on:
+  workflow_dispatch:
+    inputs:
+      store:
+        description: Store file under stores/, without .json
+        required: true
+        default: ripping
+      command:
+        description: What to run
+        type: choice
+        required: true
+        options: [status, pull, push, publish, rollback]
+      template:
+        description: "push: templates/product.<slug>.json"
+        required: false
+      include:
+        description: "push: extra files, space separated"
+        required: false
+      push_id:
+        description: "publish, rollback: the push record id"
+        required: false
+      product:
+        description: "publish: the product handle"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pdp-sync-${{ inputs.store }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    environment: pdp-sync-read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm install -g @shopify/cli@4.9.4
+      - run: npm test && npm run check
+      - name: Git identity and access to the staging repo
+        env:
+          STAGING_REPO_TOKEN: ${{ secrets.STAGING_REPO_TOKEN }}
+        run: |
+          git config --global user.name "pdp-sync"
+          git config --global user.email "pdp-sync@users.noreply.github.com"
+          git config --global url."https://x-access-token:${STAGING_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
+      - name: Read-only check, or the pull
+        env:
+          SHOPIFY_CLI_THEME_TOKEN: ${{ secrets.SHOPIFY_CLI_THEME_TOKEN }}
+          STORE: ${{ inputs.store }}
+          COMMAND: ${{ inputs.command }}
+          TEMPLATE: ${{ inputs.template }}
+          INCLUDE: ${{ inputs.include }}
+        run: |
+          case "$COMMAND" in
+            pull) node src/cli.ts pull --store "$STORE" ;;
+            push) node src/cli.ts plan --store "$STORE" --template "$TEMPLATE" $(for f in $INCLUDE; do printf -- '--include %s ' "$f"; done) ;;
+            *) node src/cli.ts status --store "$STORE" ;;
+          esac
+
+  live:
+    needs: plan
+    if: contains(fromJSON('["push","publish","rollback"]'), inputs.command)
+    runs-on: ubuntu-latest
+    environment: pdp-sync-live
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm install -g @shopify/cli@4.9.4
+      - run: npx playwright install --with-deps chromium
+      - name: Git identity and access to the staging repo
+        env:
+          STAGING_REPO_TOKEN: ${{ secrets.STAGING_REPO_TOKEN }}
+        run: |
+          git config --global user.name "pdp-sync"
+          git config --global user.email "pdp-sync@users.noreply.github.com"
+          git config --global url."https://x-access-token:${STAGING_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
+      - name: Write to live (approved by a reviewer of pdp-sync-live)
+        env:
+          PDP_SYNC_ALLOW_LIVE: "1"
+          SHOPIFY_CLI_THEME_TOKEN: ${{ secrets.SHOPIFY_CLI_THEME_TOKEN }}
+          PDP_SYNC_CLIENT_ID: ${{ secrets.PDP_SYNC_CLIENT_ID }}
+          PDP_SYNC_CLIENT_SECRET: ${{ secrets.PDP_SYNC_CLIENT_SECRET }}
+          STORE: ${{ inputs.store }}
+          COMMAND: ${{ inputs.command }}
+          TEMPLATE: ${{ inputs.template }}
+          INCLUDE: ${{ inputs.include }}
+          PUSH_ID: ${{ inputs.push_id }}
+          PRODUCT: ${{ inputs.product }}
+        run: |
+          case "$COMMAND" in
+            push) node src/cli.ts push --store "$STORE" --template "$TEMPLATE" $(for f in $INCLUDE; do printf -- '--include %s ' "$f"; done) ;;
+            publish) node src/cli.ts publish --store "$STORE" --push "$PUSH_ID" --product "$PRODUCT" ;;
+            rollback) node src/cli.ts rollback --store "$STORE" --push "$PUSH_ID" ;;
+          esac
