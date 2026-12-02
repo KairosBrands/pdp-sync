@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { kachingBlocks } from './publish.ts';
+import { kachingBlocks, scopeProblems } from './publish.ts';
+
+test('connector scopes: products and Files are enough, write implies read, any theme scope is a problem', () => {
+  assert.deepEqual(scopeProblems(['write_products', 'write_files']), []);
+  assert.deepEqual(scopeProblems(['read_products', 'write_products', 'read_files', 'write_files']), []);
+  assert.deepEqual(scopeProblems(['read_files', 'write_files']), ['missing read_products', 'missing write_products']);
+  assert.deepEqual(scopeProblems(['write_products', 'write_files', 'write_themes']), ['has write_themes: the connector must not reach themes']);
+  assert.deepEqual(scopeProblems(['write_products', 'write_files', 'read_themes']), ['has read_themes: the connector must not reach themes']);
+});
 
 test('kaching: an app block and a link to one are both found; a template without Kaching gives nothing', () => {
   const t = `/* header */\n${JSON.stringify({

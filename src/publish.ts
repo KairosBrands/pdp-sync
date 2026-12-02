@@ -1,5 +1,5 @@
 // The product step after a push: point the product at the new template and set it Active, through the Admin GraphQL API
-// with the custom app "PDP Sync" (read_products, write_products). The theme itself is never written here.
+// with the store's connector app "PDP Sync" (docs/CONNECTOR-APP.md). The theme itself is never written here.
 import { checkoutTest } from './checkout.ts';
 import { commitAndPush, readRecord, showAt, syncClone, writeRecord, type ProductState, type PushRecord, type Store } from './staging.ts';
 import { stripComment } from './rules.ts';
@@ -17,16 +17,33 @@ function allowLive(what: string): void {
 async function adminToken(store: Store): Promise<string> {
   const id = process.env.PDP_SYNC_CLIENT_ID;
   const secret = process.env.PDP_SYNC_CLIENT_SECRET;
-  if (!id || !secret) throw new Error('blocked: PDP_SYNC_CLIENT_ID and PDP_SYNC_CLIENT_SECRET are not set (custom app "PDP Sync" with read_products, write_products: Henry creates it)');
+  if (!id || !secret) throw new Error('blocked: PDP_SYNC_CLIENT_ID and PDP_SYNC_CLIENT_SECRET are not set (the store\'s connector app "PDP Sync": docs/CONNECTOR-APP.md)');
   const res = await fetch(`https://${store.store}/admin/oauth/access_token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ grant_type: 'client_credentials', client_id: id, client_secret: secret }),
   });
-  const body: unknown = await res.json().catch(() => null);
-  const token = (body as { access_token?: unknown } | null)?.access_token;
-  if (!res.ok || typeof token !== 'string') throw new Error(`the store refused the app credentials (HTTP ${res.status})`);
-  return token;
+  const body = (await res.json().catch(() => null)) as { access_token?: unknown; error?: unknown } | null;
+  if (body?.error === 'shop_not_permitted') throw new Error(`the app is not in ${store.store}'s own organization: create it from the store's admin (docs/CONNECTOR-APP.md)`);
+  if (!res.ok || typeof body?.access_token !== 'string') throw new Error(`the store refused the app credentials (HTTP ${res.status})`);
+  return body.access_token;
+}
+
+/** The connector app holds products and Files. Any theme scope would let its holder reach the live theme. */
+export const APP_SCOPES = ['read_products', 'write_products', 'read_files', 'write_files'] as const;
+
+export function scopeProblems(granted: readonly string[]): string[] {
+  const has = (s: string): boolean => granted.includes(s) || (s.startsWith('read_') && granted.includes(`write_${s.slice(5)}`));
+  return [
+    ...APP_SCOPES.filter((s) => !has(s)).map((s) => `missing ${s}`),
+    ...granted.filter((s) => s.includes('themes')).map((s) => `has ${s}: the connector must not reach themes`),
+  ];
+}
+
+export async function appScopes(store: Store): Promise<string[]> {
+  const token = await adminToken(store);
+  const d = await gql<{ app: { accessScopes: { handle: string }[] } }>(store, token, '{ app: currentAppInstallation { accessScopes { handle } } }', {});
+  return d.app.accessScopes.map((s) => s.handle);
 }
 
 async function gql<T>(store: Store, token: string, query: string, variables: Record<string, unknown>): Promise<T> {

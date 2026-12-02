@@ -60,7 +60,7 @@ For the pilot, if the workflow is not set up in time, a person runs the one push
 | Credential | For | Who creates it |
 |---|---|---|
 | Theme Access password (`SHOPIFY_CLI_THEME_TOKEN`) | Reading and writing theme files through Shopify CLI. It covers every theme on the store; Shopify has no per-theme scope | Henry, in the Theme Access app on the store |
-| Custom app "PDP Sync" with `read_products`, `write_products` | Assign the template, set the product Active | Henry, Dev Dashboard |
+| Connector app "PDP Sync" with `read_products`, `write_products`, `read_files`, `write_files`, no theme scopes | Assign the template, set the product Active; images in Files for PDP Studio | A new app (Sofi, 2 Dec), made in the Dev Dashboard opened from the store's own admin so client credentials work: `docs/CONNECTOR-APP.md` |
 | A way for the workflow to push to the staging repo's `main` | `pull` commits | Henry (repo or org setting) |
 
 ### State, kept in the theme repo under `.page-clone/`

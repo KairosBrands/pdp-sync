@@ -14,7 +14,7 @@ import {
   commitAndPush, findVersion, git, loadStore, readLock, readOwned, readRecord, showAt, syncClone, writeLock, writeOwned, writeRecord,
   type Owned, type PushRecord, type Store,
 } from './staging.ts';
-import { publish, restoreProduct } from './publish.ts';
+import { appScopes, publish, restoreProduct, scopeProblems } from './publish.ts';
 import { checkoutTest } from './checkout.ts';
 
 const USAGE = `usage: node src/cli.ts <command> --store <name>
@@ -24,7 +24,8 @@ const USAGE = `usage: node src/cli.ts <command> --store <name>
   push --template <file> [--include <file>...]   upload the PDP's files, then prove nothing else changed
   publish --push <id> --product <handle>         template suffix, status Active, Kaching flag, checkout test
   checkout-test --url <url>                      add to cart > cart > checkout in a browser, then clear the cart
-  rollback --push <id> [--dry-run]               undo one push`;
+  rollback --push <id> [--dry-run]               undo one push
+  access                                         the connector app's scopes: products and Files, no themes (read-only)`;
 
 const say = (s = ''): void => console.log(s);
 const fail = (m: string): never => {
@@ -425,6 +426,14 @@ async function main(): Promise<number> {
       const r = await checkoutTest(store, need(o.url, 'url'));
       say(`checkout test: ${r.result.toUpperCase()}: landed on ${r.landed}; ${r.why}; cart ${r.cartCleared ? 'cleared' : 'NOT CLEARED'}`);
       return r.result === 'fail' || !r.cartCleared ? 1 : 0;
+    }
+    case 'access': {
+      const granted = await appScopes(store);
+      const problems = scopeProblems(granted);
+      say(`connector app on ${store.store}: ${granted.join(', ') || '(no scopes)'}`);
+      for (const p of problems) say(`PROBLEM: ${p}`);
+      say(problems.length ? 'NOT READY' : 'READY: products and Files, no theme access');
+      return problems.length ? 1 : 0;
     }
     default: throw new Error(`unknown command ${cmd}\n${USAGE}`);
   }

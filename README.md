@@ -21,6 +21,7 @@ node src/cli.ts push          --store ripping --template templates/product.<slug
 node src/cli.ts publish       --store ripping --push <push id> --product <handle>
 node src/cli.ts checkout-test --store ripping --url https://wellnessplanned.com/products/<handle>
 node src/cli.ts rollback      --store ripping --push <push id> [--dry-run]
+node src/cli.ts access        --store ripping
 npm test && npm run check
 ```
 
@@ -28,7 +29,7 @@ npm test && npm run check
 - The app keeps its own clone of the staging repo under `work/<store>/staging` (no line ending conversion) and its state in that repo under `.page-clone/` (`live.lock.json`, `owned.json`, `pushes/<id>.json`).
 - Theme I/O goes through Shopify CLI: the CLI login locally, `SHOPIFY_CLI_THEME_TOKEN` (Theme Access) in CI. Any `SHOPIFY_FLAG_*` variable is dropped before the CLI runs.
 - Writing to a live-role theme, and changing a product (`publish`, the product step of `rollback`), needs `PDP_SYNC_ALLOW_LIVE=1` set by a person for that one command. Named unpublished themes are refused; CLI development themes are allowed, for rehearsals.
-- `publish` needs `PDP_SYNC_CLIENT_ID` and `PDP_SYNC_CLIENT_SECRET` (custom app "PDP Sync", `read_products`, `write_products`).
+- `publish` and `access` need `PDP_SYNC_CLIENT_ID` and `PDP_SYNC_CLIENT_SECRET`: the store's connector app "PDP Sync" (products and Files, no theme scopes), made from the store's own admin. Steps in `docs/CONNECTOR-APP.md`.
 
 ## Files
 
