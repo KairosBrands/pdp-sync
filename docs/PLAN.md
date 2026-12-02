@@ -118,6 +118,7 @@ How it uploads: the PDP's files are copied into an empty temp folder and pushed 
 - Publish: `productUpdate` with the template suffix and status ACTIVE, after recording the product's earlier suffix and status. If the product is not on the Online Store channel, report it. Kaching: flag as in 3.3.
 - Checkout test: on the live product URL, click the page's add to cart, open the cart, click checkout, read where it lands, compare with the store's expected host, clear the cart. It never types into or submits the checkout.
 - Rollback order: product back first (so no live product points at a template about to disappear), then delete the added files, then restore updated files from the staging commit of the previous push, then verify live equals the pre-push snapshot.
+- Added after review (2 Dec): rollback refuses while another live file still names a file it would delete (a later PDP that reused it); push refuses to add a file a live file already names; the push record is committed before the upload and records what landed with the hash it landed with; the product step is safe to run again.
 
 ## 5. Which Claude connections can write themes today (item 7)
 
@@ -149,6 +150,7 @@ How it uploads: the PDP's files are copied into an empty temp folder and pushed 
 6. Where does this repo live (`KairosBrands/pdp-sync`?) and who approves live pushes?
 7. Which theme-write connections in section 5 get removed, given the effect on page-clone's local checks?
 8. Should we request Shopify's theme-file exemption now for PDP Studio later?
+9. A product (or page) already assigned to a template suffix switches to that template the moment the push lands it, before publish and the checkout test. `plan` could refuse when an Active product has the suffix, through the connector app (`read_products`; pages would need `read_content`). Not built yet: the app does not exist.
 
 ## 8. Still open for the skill changes
 

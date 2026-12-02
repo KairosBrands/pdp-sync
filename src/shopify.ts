@@ -65,9 +65,13 @@ export function readTheme(dir: string): { snapshot: Snapshot; text: Map<string, 
   for (const top of THEME_DIRS) {
     const base = path.join(dir, top);
     if (!fs.existsSync(base)) continue;
+    // A link would be hashed and uploaded with the bytes of whatever it points at (a token file, say), or written through by pull.
+    if (fs.lstatSync(base).isSymbolicLink()) throw new Error(`${top}/ is a symbolic link: refusing to read the theme`);
     for (const rel of fs.readdirSync(base, { recursive: true, encoding: 'utf8' })) {
       const full = path.join(base, rel);
-      if (!fs.statSync(full).isFile()) continue;
+      const stat = fs.lstatSync(full);
+      if (stat.isSymbolicLink()) throw new Error(`${top}/${rel} is a symbolic link: refusing to read the theme`);
+      if (!stat.isFile()) continue;
       const p = `${top}/${rel.split(path.sep).join('/')}`;
       if (!isThemePath(p)) throw new Error(`unexpected file name in theme: ${p}`);
       const bytes = fs.readFileSync(full);

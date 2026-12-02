@@ -46,6 +46,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: pdp-sync-read
     timeout-minutes: 30
+    outputs:
+      # The staging commit the reviewer saw the plan for. The live job refuses to run on any other.
+      commit: ${{ steps.run.outputs.commit }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -63,18 +66,22 @@ jobs:
           git config --global user.email "pdp-sync@users.noreply.github.com"
           git config --global url."https://x-access-token:${STAGING_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
       - name: Read-only check, or the pull
+        id: run
         env:
           SHOPIFY_CLI_THEME_TOKEN: ${{ secrets.SHOPIFY_CLI_THEME_TOKEN }}
           STORE: ${{ inputs.store }}
           COMMAND: ${{ inputs.command }}
           TEMPLATE: ${{ inputs.template }}
           INCLUDE: ${{ inputs.include }}
+          PUSH_ID: ${{ inputs.push_id }}
         run: |
           case "$COMMAND" in
             pull) node src/cli.ts pull --store "$STORE" ;;
             push) node src/cli.ts plan --store "$STORE" --template "$TEMPLATE" $(for f in $INCLUDE; do printf -- '--include %s ' "$f"; done) ;;
+            rollback) node src/cli.ts rollback --store "$STORE" --push "$PUSH_ID" --dry-run ;;
             *) node src/cli.ts status --store "$STORE" ;;
           esac
+          echo "commit=$(git -C "work/$STORE/staging" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   live:
     needs: plan
@@ -110,9 +117,10 @@ jobs:
           INCLUDE: ${{ inputs.include }}
           PUSH_ID: ${{ inputs.push_id }}
           PRODUCT: ${{ inputs.product }}
+          AT: ${{ needs.plan.outputs.commit }}
         run: |
           case "$COMMAND" in
-            push) node src/cli.ts push --store "$STORE" --template "$TEMPLATE" $(for f in $INCLUDE; do printf -- '--include %s ' "$f"; done) ;;
-            publish) node src/cli.ts publish --store "$STORE" --push "$PUSH_ID" --product "$PRODUCT" ;;
-            rollback) node src/cli.ts rollback --store "$STORE" --push "$PUSH_ID" ;;
+            push) node src/cli.ts push --store "$STORE" --at "$AT" --template "$TEMPLATE" $(for f in $INCLUDE; do printf -- '--include %s ' "$f"; done) ;;
+            publish) node src/cli.ts publish --store "$STORE" --at "$AT" --push "$PUSH_ID" --product "$PRODUCT" ;;
+            rollback) node src/cli.ts rollback --store "$STORE" --at "$AT" --push "$PUSH_ID" ;;
           esac

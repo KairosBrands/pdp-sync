@@ -85,15 +85,23 @@ const gitBytes = (dir: string, args: string[]): Buffer | null => {
   return r.status === 0 ? r.stdout : null;
 };
 
-/** The app's own clone of staging (under work/, never the user's checkout), up to date with the branch, no line ending conversion. */
-export function syncClone(store: Store): string {
+// The commits pdp-sync makes. ponytail: a message check catches a skill or a person editing .page-clone/ state by mistake, not
+// forgery (a message can be copied); a GitHub push ruleset that lets only the app's token change those paths is the real lock.
+const APP_COMMIT = /^(Sync live into staging|pdp-sync )/;
+
+/**
+ * The app's own clone of staging (under work/, never the user's checkout), up to date with the branch, no line ending
+ * conversion, symbolic links checked out as plain files. With `at`, staging must still be at that commit (the reviewed plan).
+ */
+export function syncClone(store: Store, at?: string): string {
   const dir = path.join(ROOT, 'work', store.key, 'staging');
   if (!fs.existsSync(path.join(dir, '.git'))) {
     fs.mkdirSync(path.dirname(dir), { recursive: true });
-    const r = spawnSync('git', ['clone', '-q', '-c', 'core.autocrlf=false', '--branch', store.stagingBranch, store.stagingRepo, dir], { encoding: 'utf8' });
+    const r = spawnSync('git', ['clone', '-q', '-c', 'core.autocrlf=false', '-c', 'core.symlinks=false', '--branch', store.stagingBranch, store.stagingRepo, dir], { encoding: 'utf8' });
     if (r.status !== 0) throw new Error(`git clone of ${store.stagingRepo} failed: ${r.stderr.trim()}`);
   }
   if (git(dir, ['config', 'core.autocrlf']) !== 'false') throw new Error(`${dir} converts line endings: delete it and run again`);
+  if (git(dir, ['config', 'core.symlinks']) !== 'false') throw new Error(`${dir} checks out symbolic links: delete it and run again`);
   if (git(dir, ['status', '--porcelain'])) {
     throw new Error(`${dir} has uncommitted changes from an earlier run. A new file under .page-clone/pushes/ means a push may have reached the theme without being verified: run status, and commit and push that record before anything else.`);
   }
@@ -102,6 +110,15 @@ export function syncClone(store: Store): string {
   const ahead = git(dir, ['rev-list', '--count', `FETCH_HEAD..HEAD`]);
   if (ahead !== '0') throw new Error(`${dir} has ${ahead} commit(s) not on ${store.stagingBranch} yet (an earlier push of state failed). Push them first: git -C "${dir}" pull --rebase origin ${store.stagingBranch} && git -C "${dir}" push origin HEAD:${store.stagingBranch}`);
   git(dir, ['merge', '-q', '--ff-only', 'FETCH_HEAD']);
+  if (at !== undefined) {
+    if (!SHA.test(at)) throw new Error(`--at needs a full commit id, got ${at}`);
+    const head = git(dir, ['rev-parse', 'HEAD']);
+    if (head !== at) throw new Error(`staging moved since the reviewed plan (planned at ${at.slice(0, 7)}, now ${head.slice(0, 7)}): plan again`);
+  }
+  const last = git(dir, ['log', '-1', '--format=%h %s', '--', `${STATE}/owned.json`, `${STATE}/live.lock.json`, `${STATE}/pushes`]);
+  if (last && !APP_COMMIT.test(last.slice(last.indexOf(' ') + 1))) {
+    throw new Error(`.page-clone/ state was last changed by commit "${last}", not by pdp-sync. Review it; undo it in a commit whose message starts with "pdp-sync fix:", then run again.`);
+  }
   return dir;
 }
 

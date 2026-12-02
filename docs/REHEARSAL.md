@@ -16,7 +16,7 @@ Everything here ran against a Shopify CLI development theme, never the live them
 
 ## Push and rollback, end to end (development theme, local staging copy)
 
-Logs: `work/rehearsal-1.log` to `work/rehearsal-5.log` (not committed).
+Logs: `work/rehearsal-1.log` to `work/rehearsal-6.log` (not committed).
 
 | Step | Result |
 |---|---|
@@ -32,6 +32,18 @@ Logs: `work/rehearsal-1.log` to `work/rehearsal-5.log` (not committed).
 | `rollback` of the first push | removed 14, **VERIFIED**, live equals the pre-push snapshot (the seed): 520 files, 0 differ, owned 0 |
 | A skill commit edits a shared file (`sections/header.liquid`) | `plan` **BLOCKED** rule 2; `pull --dry-run` lists it as "REVERTING a staging edit to a shared file"; `pull` reverts it |
 | `push --store ripping` without `PDP_SYNC_ALLOW_LIVE` | refused before any work: "theme 169402269942 "NVGD_Harron_2026-12-01" is the live theme. Writing to it needs PDP_SYNC_ALLOW_LIVE=1 ..." |
+
+### After the independent review (log `work/rehearsal-6.log`)
+
+| Step | Result |
+|---|---|
+| `push` `page.knee-sleeve-reasons` | staging got `pdp-sync push <id>: started` (record and owned entries) before the upload, then the final record; 14 files, **VERIFIED** |
+| A skill commit deletes an owned snippet (`snippets/oc-lucide-icon.liquid`), `pull` | "take live, RESTORING a builder file deleted in staging"; it comes back, so pushes are not blocked by rule 3 |
+| A skill commit lists `assets/base.css` in `owned.json` | every command stops: ".page-clone/ state was last changed by commit ... skill: list base.css as owned, not by pdp-sync". After a `pdp-sync fix:` revert commit, `status` runs again |
+| `push --at <a commit that is not staging's HEAD>` | refused: "staging moved since the reviewed plan" |
+| A second PDP (`page.rehearsal-b`) reuses a section of the first, `push` | 1 new file, 2 owned and identical (not uploaded), **VERIFIED** |
+| `rollback --dry-run` of the first push | **BLOCKED**: "sections/oc-closing-offer.liquid: named by templates/page.rehearsal-b.json on live, which would break" |
+| `rollback` of the second, then of the first | removed 1, then 14, both **VERIFIED**; the development theme back at the seed (520 files, owned 0, equal to the lock) |
 
 Not rehearsed: `publish` and the product step of `rollback` (no app credentials), anything on the live theme, the GitHub Actions workflow.
 

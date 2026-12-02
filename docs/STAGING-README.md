@@ -33,7 +33,7 @@ Claude skills  ->  this repo (main)  ->  staging theme (draft)  ->  pdp-sync  ->
 | `.page-clone/owned.json` | Files on live that the builder created, and the push that added each. |
 | `.page-clone/pushes/<id>.json` | One record per push: who, the staging commit, files added and updated, the product before and after, the checkout test. A rollback reads it. |
 
-Only pdp-sync writes these files. Do not edit them by hand.
+Only pdp-sync writes these files. Do not edit them by hand or from a skill: when the last commit that changed them is not one of pdp-sync's, every pdp-sync command stops until a person reviews it and undoes it in a commit whose message starts with `pdp-sync fix:`. (`.page-clone/images.json` belongs to page-clone and is not checked.)
 
 ## A push is refused when
 

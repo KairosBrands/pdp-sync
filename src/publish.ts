@@ -96,9 +96,9 @@ export function kachingBlocks(templateJson: string): string[] {
   return [...found];
 }
 
-export async function publish(store: Store, pushId: string, handle: string): Promise<boolean> {
+export async function publish(store: Store, pushId: string, handle: string, at?: string): Promise<boolean> {
   allowLive('publish');
-  const dir = syncClone(store);
+  const dir = syncClone(store, at);
   const record = readRecord(dir, pushId);
   if (!record.verified) throw new Error(`${pushId} is not a verified push`);
   if (record.rolledBack) throw new Error(`${pushId} was rolled back`);
@@ -115,6 +115,9 @@ export async function publish(store: Store, pushId: string, handle: string): Pro
   commitAndPush(dir, store, `pdp-sync publish ${pushId}: ${handle} before`);
   const after = await updateProduct(store, token, product.id, { templateSuffix: suffix, status: 'ACTIVE' });
   record.product.after = { templateSuffix: after.templateSuffix, status: after.status };
+  // Committed before the checkout test, so a test that crashes cannot leave a record rollback refuses.
+  writeRecord(dir, record);
+  commitAndPush(dir, store, `pdp-sync publish ${pushId}: ${handle} after`);
   console.log(`product ${handle}: template suffix ${product.templateSuffix ?? '(default)'} -> ${after.templateSuffix}, status ${product.status} -> ${after.status}`);
   if (!after.onlineStoreUrl) console.log(`WARNING: ${handle} has no Online Store URL: it is not on the Online Store sales channel, so the page will not show`);
   const template = showAt(dir, record.stagingCommit, record.template);
@@ -126,22 +129,30 @@ export async function publish(store: Store, pushId: string, handle: string): Pro
     ? `template names Kaching (${kaching.join(', ')}); widget ${test.kachingWidget ? 'shows' : 'does NOT show'} on the live page. MANUAL: add ${handle} to its deal in the Kaching app (Kaching has no API for deals)`
     : 'template has no Kaching block';
   writeRecord(dir, record);
-  commitAndPush(dir, store, `pdp-sync publish ${pushId}: ${handle} after, checkout ${test.result}`);
+  commitAndPush(dir, store, `pdp-sync publish ${pushId}: ${handle} checkout ${test.result}`);
   console.log(`kaching: ${record.kaching}`);
   console.log(`checkout test: ${test.result.toUpperCase()}: landed on ${test.landed}; ${test.why}; cart ${test.cartCleared ? 'cleared' : 'NOT CLEARED'}`);
   return test.result !== 'fail' && test.cartCleared;
 }
 
-/** Rollback step 1: the product back to its suffix and status from before publish. */
+/**
+ * Rollback step 1: the product back to its suffix and status from before publish. Safe to run again: a product already back
+ * is left alone. Only a product that still points at this push's template, as publish left it, is changed; anything else
+ * (someone edited it, or the record is not what it says) a person decides.
+ */
 export async function restoreProduct(store: Store, record: PushRecord): Promise<void> {
   if (!record.product) return;
   allowLive('rollback of a published push');
+  const { handle, id, before } = record.product;
   const token = await adminToken(store);
-  const now = await findProduct(store, token, record.product.handle);
-  const after = record.product.after;
-  // Someone changed the product since publish (or the record is not what it says): a person decides, not the app.
-  if (now.id !== record.product.id || !after || now.templateSuffix !== after.templateSuffix || now.status !== after.status) {
-    throw new Error(`product ${record.product.handle} is not as publish left it (now suffix ${now.templateSuffix ?? '(default)'}, status ${now.status}); nothing rolled back`);
+  const now = await findProduct(store, token, handle);
+  if (now.id !== id) throw new Error(`product ${handle} is not the product publish changed; nothing rolled back`);
+  if (now.templateSuffix === before.templateSuffix && now.status === before.status) return;
+  const suffix = /^templates\/product\.([\w-]+)\.json$/.exec(record.template)?.[1];
+  // A publish that stopped before writing `after` left the product on this template, Active.
+  const expected = record.product.after ?? { templateSuffix: suffix ?? null, status: 'ACTIVE' };
+  if (!suffix || now.templateSuffix !== suffix || now.templateSuffix !== expected.templateSuffix || now.status !== expected.status) {
+    throw new Error(`product ${handle} is not as publish left it (now suffix ${now.templateSuffix ?? '(default)'}, status ${now.status}); nothing rolled back`);
   }
-  await updateProduct(store, token, record.product.id, record.product.before);
+  await updateProduct(store, token, id, before);
 }

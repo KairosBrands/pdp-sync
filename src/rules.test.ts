@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  checkPush, diff, hashFile, isProtected, isThemePath, pdpFiles, planPull, references, shopImages, undefinedBlocks, unreferenced, verifyRollback, verifyUpload,
+  checkPush, diff, hashFile, isProtected, isThemePath, namedBy, pdpFiles, planPull, references, shopImages, undefinedBlocks, unreferenced, verifyRollback, verifyUpload,
   type PdpFiles, type Snapshot,
 } from './rules.ts';
 
@@ -66,6 +66,10 @@ test('pull row 2: live changed, staging changed -> take live, report the dropped
 
 test('pull row 3: live same, staging changed, owned -> keep staging', () => {
   assert.deepEqual(step({ f: 'L1' }, { f: 'S2' }, { f: 'L1' }, new Set(['f'])), [{ path: 'f', action: 'keep', reason: 'owned-edit' }]);
+});
+
+test('pull row 3, deleted in staging: an owned file comes back from live (a kept delete would block every push)', () => {
+  assert.deepEqual(step({ f: 'L1' }, {}, { f: 'L1' }, new Set(['f'])), [{ path: 'f', action: 'take-live', reason: 'owned-restored' }]);
 });
 
 test('pull row 4: live same, staging changed, not owned -> take live, report the reverted shared edit', () => {
@@ -148,6 +152,18 @@ test('discovery: an owned file on live is part of the PDP; --include adds a file
 test('shop images: the store Files a template names, once each', () => {
   const t = '{"sections":{"a":{"settings":{"image":"shopify://shop_images/hero.jpg","b":"shopify://shop_images/hero.jpg","c":"shopify://shop_images/x y.png"}}}}';
   assert.deepEqual(shopImages(t), ['hero.jpg', 'x y.png']);
+});
+
+test('namedBy: another page that names a file blocks deleting it; the files being removed do not count', () => {
+  const live = new Map([
+    ['templates/product.a.json', JSON.stringify({ sections: { m: { type: 'oc-a' } }, order: ['m'] })],
+    ['sections/oc-a.liquid', `{% render 'oc-icon' %}`],
+    ['templates/product.b.json', JSON.stringify({ sections: { m: { type: 'oc-b' } }, order: ['m'] })],
+    ['sections/oc-b.liquid', `{% render 'oc-icon' %}{{ 'b.css' | asset_url }}`],
+  ]);
+  assert.deepEqual(namedBy(live, ['templates/product.a.json', 'sections/oc-a.liquid']), []);
+  assert.deepEqual(namedBy(live, ['templates/product.a.json', 'sections/oc-a.liquid', 'snippets/oc-icon.liquid']), ['snippets/oc-icon.liquid: named by sections/oc-b.liquid']);
+  assert.deepEqual(namedBy(live, ['assets/b.css']), ['assets/b.css: named by sections/oc-b.liquid']);
 });
 
 test('unreferenced: staging-only files nothing names (templates excluded)', () => {

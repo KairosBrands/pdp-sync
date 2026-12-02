@@ -63,7 +63,7 @@ export const diffSize = (d: Diff): number => d.added.length + d.removed.length +
 // Pull: three-way, the lock (live at the last pull) is the base. Live wins except for an unpushed edit to a builder file.
 
 export type PullStep =
-  | { path: string; action: 'take-live'; reason: 'first-pull' | 'new-on-live' | 'live-changed' | 'staging-dropped' | 'shared-reverted' }
+  | { path: string; action: 'take-live'; reason: 'first-pull' | 'new-on-live' | 'live-changed' | 'staging-dropped' | 'shared-reverted' | 'owned-restored' }
   | { path: string; action: 'delete'; reason: 'deleted-on-live' }
   | { path: string; action: 'keep'; reason: 'owned-edit' | 'new-pdp-file' };
 
@@ -90,7 +90,8 @@ export function planPull(live: Snapshot, staging: Snapshot, base: Snapshot | nul
     const liveChanged = l !== b;
     const stagingChanged = s !== b;
     if (liveChanged) steps.push({ path, action: 'take-live', reason: stagingChanged ? 'staging-dropped' : 'live-changed' });
-    else if (owned.has(path)) steps.push({ path, action: 'keep', reason: 'owned-edit' });
+    // A builder file deleted in staging comes back: keeping the delete would block every push (rule 3); rollback removes it.
+    else if (owned.has(path)) steps.push(s === undefined ? { path, action: 'take-live', reason: 'owned-restored' } : { path, action: 'keep', reason: 'owned-edit' });
     else steps.push({ path, action: 'take-live', reason: 'shared-reverted' });
   }
   return steps;
@@ -239,6 +240,17 @@ export function pdpFiles(
  * ponytail: images only; add shopify://files/videos/ when a PDP uses a video setting.
  */
 export const shopImages = (json: string): string[] => [...new Set([...json.matchAll(/shopify:\/\/shop_images\/([^"\\]+)/g)].map((m) => m[1] ?? ''))].sort();
+
+/**
+ * Files outside `targets` that name one of them: pages that break if a target goes (rollback) or change if it appears (push).
+ * ponytail: Liquid and JSON only, as `references`; a CSS url() or a name built at runtime is not seen.
+ */
+export function namedBy(text: ReadonlyMap<string, string>, targets: readonly string[]): string[] {
+  const set = new Set(targets);
+  const out: string[] = [];
+  for (const [p, t] of text) if (!set.has(p)) for (const ref of references(p, t).paths) if (set.has(ref)) out.push(`${ref}: named by ${p}`);
+  return out.sort();
+}
 
 /** Staging-only files that no file in staging names: what a runtime name may need, listed by `plan`. */
 export function unreferenced(stagingText: ReadonlyMap<string, string>, stagingPaths: ReadonlySet<string>, livePaths: ReadonlySet<string>): string[] {

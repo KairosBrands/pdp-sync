@@ -26,6 +26,7 @@ npm test && npm run check
 ```
 
 - Store facts live in `stores/<store>.json`; nothing else names a store.
+- The state under `.page-clone/` is in a repo skills also commit to. Every command stops when the last commit that changed it is not pdp-sync's (a mistake, not forgery: a GitHub push ruleset that lets only the app's token change `.page-clone/owned.json`, `live.lock.json` and `pushes/` is the real lock). A push commits its record before uploading, so a run that dies still leaves something rollback can use. `--at <commit>` makes push, publish and rollback refuse unless staging is still at the commit a reviewer saw; the workflow passes it from the plan job.
 - The app keeps its own clone of the staging repo under `work/<store>/staging` (no line ending conversion) and its state in that repo under `.page-clone/` (`live.lock.json`, `owned.json`, `pushes/<id>.json`).
 - Theme I/O goes through Shopify CLI: the CLI login locally, `SHOPIFY_CLI_THEME_TOKEN` (Theme Access) in CI. Any `SHOPIFY_FLAG_*` variable is dropped before the CLI runs.
 - Writing to a live-role theme, and changing a product (`publish`, the product step of `rollback`), needs `PDP_SYNC_ALLOW_LIVE=1` set by a person for that one command. Named unpublished themes are refused; CLI development themes are allowed, for rehearsals.
