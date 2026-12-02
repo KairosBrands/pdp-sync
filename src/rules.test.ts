@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  checkPush, diff, hashFile, isProtected, isThemePath, pdpFiles, planPull, references, undefinedBlocks, unreferenced, verifyRollback, verifyUpload,
+  checkPush, diff, hashFile, isProtected, isThemePath, pdpFiles, planPull, references, shopImages, undefinedBlocks, unreferenced, verifyRollback, verifyUpload,
   type PdpFiles, type Snapshot,
 } from './rules.ts';
 
@@ -143,6 +143,11 @@ test('discovery: an owned file on live is part of the PDP; --include adds a file
   const r = pdpFiles('templates/product.pdp.json', ['snippets/icon-x.liquid'], stagingText, stagingPaths, new Set([...livePaths, 'assets/pdp.css']), new Set(['assets/pdp.css']));
   assert.ok(r.files.includes('assets/pdp.css'));
   assert.ok(r.files.includes('snippets/icon-x.liquid'));
+});
+
+test('shop images: the store Files a template names, once each', () => {
+  const t = '{"sections":{"a":{"settings":{"image":"shopify://shop_images/hero.jpg","b":"shopify://shop_images/hero.jpg","c":"shopify://shop_images/x y.png"}}}}';
+  assert.deepEqual(shopImages(t), ['hero.jpg', 'x y.png']);
 });
 
 test('unreferenced: staging-only files nothing names (templates excluded)', () => {

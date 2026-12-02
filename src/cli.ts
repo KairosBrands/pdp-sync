@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import {
-  checkPush, diff, diffSize, hashFile, isProtected, isThemePath, pdpFiles, planPull, unreferenced, verifyRollback, verifyUpload,
+  checkPush, diff, diffSize, hashFile, isProtected, isThemePath, pdpFiles, planPull, shopImages, unreferenced, verifyRollback, verifyUpload,
   type PullStep, type Snapshot,
 } from './rules.ts';
 import { deleteFiles, listThemes, pullTheme, readTheme, uploadFiles, writeTarget, type Theme } from './shopify.ts';
@@ -145,7 +145,20 @@ type Prepared = {
   owned: Owned;
 };
 
-function prepare(store: Store, template: string, include: string[]): Prepared {
+/** The store's Files the PDP's JSON files name, each asked for on the storefront CDN: 200 is there, 404 is missing. */
+async function missingImages(store: Store, dir: string, files: string[]): Promise<string[]> {
+  const names = new Set(files.filter((f) => f.endsWith('.json')).flatMap((f) => shopImages(fs.readFileSync(path.join(dir, f), 'utf8'))));
+  const problems: string[] = [];
+  for (const name of names) {
+    const res = await fetch(`https://${store.domain}/cdn/shop/files/${encodeURIComponent(name)}`, { method: 'HEAD' }).catch(() => null);
+    if (res?.status === 200) continue;
+    // ponytail: no retry; a 429 or a bot check blocks the plan until it is run again
+    problems.push(res?.status === 404 ? `rule 6: ${name}: named by the PDP but not in the store's Files (Shopify would refuse the template)` : `rule 6: ${name}: could not check the store's Files (${res ? `HTTP ${res.status}` : 'no answer'}); run again`);
+  }
+  return problems;
+}
+
+async function prepare(store: Store, template: string, include: string[]): Promise<Prepared> {
   for (const f of [template, ...include]) if (!isThemePath(f)) throw new Error(`not a theme file path: ${f}`);
   if (!/^templates\/(product|page)\.[\w-]+\.json$/.test(template)) throw new Error(`--template must be templates/product.<suffix>.json or templates/page.<suffix>.json, got ${template}`);
   const theme = listThemes(store.store).find((t) => t.id === store.liveThemeId);
@@ -169,6 +182,7 @@ function prepare(store: Store, template: string, include: string[]): Prepared {
     if (!from) problems.push(`undo: the live version of ${p} is in no staging commit, so a rollback could not restore it`);
     return { path: p, before, after: staging.snapshot[p] ?? '', restoreFrom: from ?? '' };
   });
+  problems.push(...(await missingImages(store, dir, pdp.files.filter((f) => f in staging.snapshot))));
   const orphans = unreferenced(staging.text, stagingPaths, livePaths).filter((p) => !pdp.files.includes(p));
   return { dir, theme, live, staging: staging.snapshot, check, pdp, orphans, restore, problems, owned };
 }
@@ -185,8 +199,8 @@ function report(store: Store, template: string, p: Prepared): void {
   say(`preview after the push: https://${store.domain}/${template.startsWith('templates/page.') ? 'pages/<handle>' : 'products/<handle>'}?view=${suffix}`);
 }
 
-function plan(store: Store, template: string, include: string[]): boolean {
-  const p = prepare(store, template, include);
+async function plan(store: Store, template: string, include: string[]): Promise<boolean> {
+  const p = await prepare(store, template, include);
   try {
     report(store, template, p);
     if (p.problems.length) {
@@ -200,9 +214,9 @@ function plan(store: Store, template: string, include: string[]): boolean {
   }
 }
 
-function push(store: Store, template: string, include: string[]): boolean {
+async function push(store: Store, template: string, include: string[]): Promise<boolean> {
   const theme = writeTarget(store.store, store.liveThemeId); // refuses live without PDP_SYNC_ALLOW_LIVE=1, before any work
-  const p = prepare(store, template, include);
+  const p = await prepare(store, template, include);
   try {
     report(store, template, p);
     if (p.problems.length) {
@@ -403,8 +417,8 @@ async function main(): Promise<number> {
   switch (cmd) {
     case 'status': status(store, o.verbose ?? false); return 0;
     case 'pull': pull(store, o['dry-run'] ?? false); return 0;
-    case 'plan': return plan(store, need(o.template, 'template'), o.include ?? []) ? 0 : 1;
-    case 'push': return push(store, need(o.template, 'template'), o.include ?? []) ? 0 : 1;
+    case 'plan': return (await plan(store, need(o.template, 'template'), o.include ?? [])) ? 0 : 1;
+    case 'push': return (await push(store, need(o.template, 'template'), o.include ?? [])) ? 0 : 1;
     case 'rollback': return (await rollback(store, need(o.push, 'push'), o['dry-run'] ?? false)) ? 0 : 1;
     case 'publish': return (await publish(store, need(o.push, 'push'), need(o.product, 'product'))) ? 0 : 1;
     case 'checkout-test': {

@@ -233,6 +233,13 @@ export function pdpFiles(
   return { files: [...files].sort(), needed: [...needed].sort(), dynamic, badBlocks };
 }
 
+/**
+ * The store's Files a template or section group names ("shopify://shop_images/<name>"). They are not theme files: the
+ * skill uploads them, and Shopify refuses a whole template whose image is missing from Files.
+ * ponytail: images only; add shopify://files/videos/ when a PDP uses a video setting.
+ */
+export const shopImages = (json: string): string[] => [...new Set([...json.matchAll(/shopify:\/\/shop_images\/([^"\\]+)/g)].map((m) => m[1] ?? ''))].sort();
+
 /** Staging-only files that no file in staging names: what a runtime name may need, listed by `plan`. */
 export function unreferenced(stagingText: ReadonlyMap<string, string>, stagingPaths: ReadonlySet<string>, livePaths: ReadonlySet<string>): string[] {
   const named = new Set<string>();

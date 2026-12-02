@@ -20,7 +20,7 @@ node src/cli.ts plan          --store ripping --template templates/product.<slug
 node src/cli.ts push          --store ripping --template templates/product.<slug>.json [--include <file>...]
 node src/cli.ts publish       --store ripping --push <push id> --product <handle>
 node src/cli.ts checkout-test --store ripping --url https://wellnessplanned.com/products/<handle>
-node src/cli.ts rollback      --store ripping --push <push id>
+node src/cli.ts rollback      --store ripping --push <push id> [--dry-run]
 npm test && npm run check
 ```
 
