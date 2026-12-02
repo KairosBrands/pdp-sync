@@ -147,7 +147,7 @@ How it uploads: the PDP's files are copied into an empty temp folder and pushed 
 3. First pull: it replaces 88 staging files with live's, including `index.json`, `product.json` and the shared product section. OK to run?
 4. Test PDP: which template and which product? Suggested: `product.knee-support`, files first and checked through `?view=knee-support`, then assigned to a product you name.
 5. Kaching: is "flag" report-only, as in 3.3?
-6. Where does this repo live (`KairosBrands/pdp-sync`?) and who approves live pushes?
+6. Who approves live pushes? (The repo now lives at `KairosBrands/pdp-sync`, private, created 2 Dec.)
 7. Which theme-write connections in section 5 get removed, given the effect on page-clone's local checks?
 8. Should we request Shopify's theme-file exemption now for PDP Studio later?
 9. A product (or page) already assigned to a template suffix switches to that template the moment the push lands it, before publish and the checkout test. `plan` could refuse when an Active product has the suffix, through the connector app (`read_products`; pages would need `read_content`). Not built yet: the app does not exist.

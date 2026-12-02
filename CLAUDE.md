@@ -8,4 +8,4 @@ Task: NAVESpace SP-4782 (parent SP-4766). Plan and verified facts: `docs/PLAN.md
 4. Staging is branch `main` of the store's theme repo. It changes only through this app's `pull`, or through a skill building a PDP. Never force-push it.
 5. Never print, log or commit secrets. Key names only.
 6. Store facts (domains, theme ids, checkout host) live in `stores/<store>.json` and nowhere else.
-7. Git: work on a `feat/` branch, never merge into `main`. There is no remote yet: ask before adding one.
+7. Git: the remote is `KairosBrands/pdp-sync` (private). Work on a `feat/` branch and open a pull request to `main`; never push to `main` or merge.
