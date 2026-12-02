@@ -141,6 +141,10 @@ How it uploads: the PDP's files are copied into an empty temp folder and pushed 
 5. `publish` on the product Henry names, checkout test again, record.
 6. README in the staging repo, the workflow, the result post for SP-4782.
 
+Status, 2 Dec end of day: 1 and 3 done (3 on CLI 4.9.4), 2 done as dry runs only. The rest waits for Henry's answers (section 7) on 3 Dec.
+
+Versions checked on 2 Dec (Context7, npm, GitHub): Admin API `2026-10` is the latest stable; Playwright `1.65.2`; `actions/checkout` and `actions/setup-node` `v7`; TypeScript `7.0.2`; Node 24 with `@types/node` 24. Shopify CLI is at `5.1.0`, and 5.x changed its `--json` output (`theme list` gives `{"themes": [...]}` with ids as strings; `theme push` gives `status` and `issues` with absolute paths, and exits non-zero when every file fails). The app reads both 4.x and 5.x output; the workflow stays on the rehearsed 4.9.4 until a development-theme rehearsal on 5.1.0 passes.
+
 ## 7. Open questions for Henry
 
 1. Checkout: which host must the test land on for wellnessplanned.com, and is Reign connected to this store at all? (3.2) Answered from SP-4760 and SP-4676 on 2 Dec: Shopify's checkout on wellnessplanned.com. Confirm.

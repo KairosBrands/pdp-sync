@@ -10,7 +10,7 @@ Claude skills  ->  GitHub (main)  ->  staging theme (draft)  ->  pdp-sync  ->  l
 
 ## Use
 
-Node 22.18+ (runs the TypeScript directly), Shopify CLI 4.x installed globally, git with push access to the staging repo.
+Node 22.18+ (runs the TypeScript directly), Shopify CLI installed globally, git with push access to the staging repo. Rehearsed with CLI 4.9.4, which the workflow pins. The app also reads CLI 5.x's JSON (theme ids as strings, push issues under absolute paths), but 5.x has not been rehearsed yet: rehearse on a development theme before moving the pin.
 
 ```
 npm install

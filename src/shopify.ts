@@ -31,16 +31,53 @@ export function shopify(args: string[]): string {
 
 export type Theme = { id: number; name: string; role: string };
 
-export function listThemes(store: string): Theme[] {
-  const out = shopify(['theme', 'list', '--store', store, '--json']);
-  const parsed: unknown = JSON.parse(out.slice(out.indexOf('['), out.lastIndexOf(']') + 1));
-  if (!Array.isArray(parsed)) throw new Error('theme list: no list in the answer');
-  return parsed.map((t: unknown) => {
+const tryJson = (s: string): unknown => {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * The JSON documents in CLI output: one-line objects or arrays (CLI 4.x prints its answer and progress events this way),
+ * or a block indented by JSON.stringify, from a line "{" or "[" to its closing line at column 0 (CLI 5.x). Warnings and
+ * other text around them are skipped.
+ */
+export function jsonDocs(out: string): unknown[] {
+  const lines = out.split(/\r?\n/);
+  const docs: unknown[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? '';
+    if (!/^[[{]/.test(line)) continue;
+    const one = tryJson(line);
+    if (one !== undefined) {
+      docs.push(one);
+      continue;
+    }
+    const end = lines.findIndex((x, j) => j > i && /^[\]}]\s*$/.test(x));
+    const block = end < 0 ? undefined : tryJson(lines.slice(i, end + 1).join('\n'));
+    if (block !== undefined) {
+      docs.push(block);
+      i = end;
+    }
+  }
+  return docs;
+}
+
+/** `theme list --json`: CLI 4.x prints an array with numeric ids; 5.x prints {"themes": [...]} with ids as digit strings. */
+export function parseThemeList(out: string): Theme[] {
+  const list = jsonDocs(out).map((d) => (Array.isArray(d) ? d : (d as { themes?: unknown } | null)?.themes)).find(Array.isArray);
+  if (!list) throw new Error('theme list: no list in the answer');
+  return list.map((t: unknown) => {
     const r = t as Record<string, unknown>;
-    if (typeof r.id !== 'number' || typeof r.name !== 'string' || typeof r.role !== 'string') throw new Error(`theme list: unexpected entry ${JSON.stringify(t)}`);
-    return { id: r.id, name: r.name, role: r.role };
+    const id = typeof r.id === 'string' && /^\d+$/.test(r.id) ? Number(r.id) : r.id;
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || typeof r.name !== 'string' || typeof r.role !== 'string') throw new Error(`theme list: unexpected entry ${JSON.stringify(t)}`);
+    return { id, name: r.name, role: r.role };
   });
 }
+
+export const listThemes = (store: string): Theme[] => parseThemeList(shopify(['theme', 'list', '--store', store, '--json']));
 
 /**
  * The theme a write goes to, after the refusal rules: a live-role theme only with PDP_SYNC_ALLOW_LIVE=1 for this command;
@@ -105,20 +142,20 @@ function stage(files: Record<string, Uint8Array>): string {
 const only = (paths: string[]): string[] => paths.flatMap((p) => ['--only', p]);
 
 /**
- * Shopify's refusals from a `theme push --json` answer: {"theme": {..., "errors": {"<file>": ["<message>"]}}}. The push
- * still exits 0 when a file is refused, so this is read every time.
+ * Shopify's refusals from a `theme push --json` answer. The push still exits 0 when some files are refused, so this is
+ * read every time. CLI 4.x: {"theme": {..., "errors": {"<file>": ["<message>"]}}}. CLI 5.x: {"status": "success" | "partial",
+ * "issues": [{"filePath": "<absolute path under dir>", "message": ...}]}, and a push where every file failed exits non-zero.
  */
-export function pushErrors(out: string): string[] {
-  for (const line of out.split('\n')) {
-    if (!line.startsWith('{"theme"')) continue;
-    try {
-      const errors = (JSON.parse(line) as { theme?: { errors?: Record<string, unknown> } }).theme?.errors ?? {};
-      return Object.entries(errors).map(([f, m]) => `Shopify refused ${f}: ${Array.isArray(m) ? m.join(' ') : String(m)}`);
-    } catch {
-      return [`unreadable push answer: ${line.slice(0, 200)}`];
-    }
+export function pushErrors(out: string, dir: string): string[] {
+  type Answer = { theme?: { errors?: Record<string, unknown> }; status?: unknown; issues?: unknown };
+  const a = jsonDocs(out).find((d): d is Answer => !!d && typeof d === 'object' && ('status' in d || 'theme' in d)) as Answer | undefined;
+  if (!a) return [];
+  if (a.status === 'skipped') return ['the CLI skipped the push: the folder did not look like a theme'];
+  if (Array.isArray(a.issues)) {
+    return a.issues.map((i: { filePath?: unknown; message?: unknown }) =>
+      `Shopify refused ${typeof i.filePath === 'string' ? path.relative(dir, i.filePath).replaceAll('\\', '/') : '(no file)'}: ${String(i.message)}`);
   }
-  return [];
+  return Object.entries(a.theme?.errors ?? {}).map(([f, m]) => `Shopify refused ${f}: ${Array.isArray(m) ? m.join(' ') : String(m)}`);
 }
 
 /** Uploads exactly these files to the theme, deleting nothing. Call writeTarget first. Returns Shopify's refusals. */
@@ -128,7 +165,7 @@ export function uploadFiles(store: string, theme: Theme, files: Record<string, U
   const dir = stage(files);
   try {
     return pushErrors(shopify(['theme', 'push', '--store', store, '--theme', String(theme.id), '--path', dir, '--nodelete', '--json',
-      ...(theme.role === 'live' ? ['--allow-live'] : []), ...only(paths)]));
+      ...(theme.role === 'live' ? ['--allow-live'] : []), ...only(paths)]), dir);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -144,7 +181,7 @@ export function deleteFiles(store: string, theme: Theme, paths: string[]): strin
   const dir = stage({});
   try {
     return pushErrors(shopify(['theme', 'push', '--store', store, '--theme', String(theme.id), '--path', dir, '--json',
-      ...(theme.role === 'live' ? ['--allow-live'] : []), ...only(paths)]));
+      ...(theme.role === 'live' ? ['--allow-live'] : []), ...only(paths)]), dir);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

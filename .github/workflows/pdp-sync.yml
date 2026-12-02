@@ -50,13 +50,13 @@ jobs:
       # The staging commit the reviewer saw the plan for. The live job refuses to run on any other.
       commit: ${{ steps.run.outputs.commit }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm install -g @shopify/cli@4.9.4
+      - run: npm install -g @shopify/cli@4.9.4 # rehearsed version; 5.x output is parsed but not yet rehearsed
       - run: npm test && npm run check
       - name: Git identity and access to the staging repo
         env:
@@ -90,13 +90,13 @@ jobs:
     environment: pdp-sync-live
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm install -g @shopify/cli@4.9.4
+      - run: npm install -g @shopify/cli@4.9.4 # rehearsed version; 5.x output is parsed but not yet rehearsed
       - run: npx playwright install --with-deps chromium
       - name: Git identity and access to the staging repo
         env:
