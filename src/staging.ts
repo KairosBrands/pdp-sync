@@ -94,7 +94,9 @@ export function syncClone(store: Store): string {
     if (r.status !== 0) throw new Error(`git clone of ${store.stagingRepo} failed: ${r.stderr.trim()}`);
   }
   if (git(dir, ['config', 'core.autocrlf']) !== 'false') throw new Error(`${dir} converts line endings: delete it and run again`);
-  if (git(dir, ['status', '--porcelain'])) throw new Error(`${dir} has uncommitted changes from an earlier run: look at them, then delete the folder and run again`);
+  if (git(dir, ['status', '--porcelain'])) {
+    throw new Error(`${dir} has uncommitted changes from an earlier run. A new file under .page-clone/pushes/ means a push may have reached the theme without being verified: run status, and commit and push that record before anything else.`);
+  }
   git(dir, ['checkout', '-q', store.stagingBranch]);
   git(dir, ['fetch', '-q', 'origin', store.stagingBranch]);
   const ahead = git(dir, ['rev-list', '--count', `FETCH_HEAD..HEAD`]);
@@ -122,8 +124,13 @@ export function commitAndPush(dir: string, store: Store, message: string): strin
   }
 }
 
-/** The file as it was in a staging commit, or null. */
-export const showAt = (dir: string, commit: string, file: string): Buffer | null => gitBytes(dir, ['show', `${commit}:${file}`]);
+const SHA = /^[0-9a-f]{40}$/;
+
+/** The file as it was in a staging commit, or null. Only a full commit id and a theme or state path are accepted. */
+export const showAt = (dir: string, commit: string, file: string): Buffer | null => {
+  if (!SHA.test(commit) || !(isThemePath(file) || file === '.page-clone/live.lock.json')) throw new Error(`bad git object ${commit}:${file}`);
+  return gitBytes(dir, ['show', '--end-of-options', `${commit}:${file}`]);
+};
 
 /** The newest staging commit holding a version of `file` whose hash is `hash`: where a rollback restores it from. */
 export function findVersion(dir: string, file: string, hash: string): string | null {
@@ -179,22 +186,42 @@ export function readOwned(dir: string): Owned {
   return o as Owned;
 }
 
+const HASH = /^[0-9a-f]{64}$/;
+const PRODUCT_STATUS = /^(ACTIVE|DRAFT|ARCHIVED|UNLISTED)$/;
+
+/**
+ * A push record, checked field by field. Records live in the staging repo, which skills can also commit to, so a record
+ * is treated as untrusted input: shapes here, and what it may touch is checked again by rollback against owned.json.
+ */
 export function readRecord(dir: string, id: string): PushRecord {
   if (!/^[\w.-]+$/.test(id)) throw new Error(`bad push id ${id}`);
   const file = at(dir, 'pushes', `${id}.json`);
   if (!fs.existsSync(file)) throw new Error(`no push record ${id} in staging`);
   const o = obj(readJson(file), id);
-  str(o.id, 'id');
+  const bad = (what: string): never => {
+    throw new Error(`push record ${id}: bad ${what}`);
+  };
+  if (o.id !== id) bad('id');
   num(o.themeId, 'themeId');
-  str(o.template, 'template');
-  str(o.stagingCommit, 'stagingCommit');
-  if (!Array.isArray(o.added) || !Array.isArray(o.updated)) throw new Error(`${id}: added and updated must be lists`);
-  for (const a of o.added) if (!isThemePath(str(obj(a, 'added').path, 'added.path'))) throw new Error(`${id}: bad added path`);
-  for (const u of o.updated) {
+  if (!/^templates\/(product|page)\.[\w-]+\.json$/.test(str(o.template, 'template'))) bad('template');
+  if (!SHA.test(str(o.stagingCommit, 'stagingCommit'))) bad('stagingCommit');
+  if (!Array.isArray(o.added) || !Array.isArray(o.updated)) bad('added/updated');
+  for (const a of o.added as unknown[]) {
+    const e = obj(a, 'added');
+    if (!isThemePath(str(e.path, 'added.path')) || !HASH.test(str(e.hash, 'added.hash'))) bad('added entry');
+  }
+  for (const u of o.updated as unknown[]) {
     const e = obj(u, 'updated');
-    if (!isThemePath(str(e.path, 'updated.path'))) throw new Error(`${id}: bad updated path`);
-    str(e.before, 'updated.before');
-    str(e.restoreFrom, 'updated.restoreFrom');
+    if (!isThemePath(str(e.path, 'updated.path')) || !HASH.test(str(e.before, 'before')) || !HASH.test(str(e.after, 'after')) || !SHA.test(str(e.restoreFrom, 'restoreFrom'))) bad('updated entry');
+  }
+  if (o.product !== undefined) {
+    const p = obj(o.product, 'product');
+    if (!/^gid:\/\/shopify\/Product\/\d+$/.test(str(p.id, 'product.id'))) bad('product.id');
+    for (const k of ['before', 'after'] as const) {
+      if (p[k] === undefined && k === 'after') continue;
+      const s = obj(p[k], `product.${k}`);
+      if (!PRODUCT_STATUS.test(str(s.status, 'status')) || !(s.templateSuffix === null || (typeof s.templateSuffix === 'string' && /^[\w-]*$/.test(s.templateSuffix)))) bad(`product.${k}`);
+    }
   }
   return o as unknown as PushRecord;
 }

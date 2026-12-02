@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import {
-  checkPush, diff, diffSize, hashFile, isThemePath, pdpFiles, planPull, unreferenced, verifyRollback, verifyUpload,
+  checkPush, diff, diffSize, hashFile, isProtected, isThemePath, pdpFiles, planPull, unreferenced, verifyRollback, verifyUpload,
   type PullStep, type Snapshot,
 } from './rules.ts';
 import { deleteFiles, listThemes, pullTheme, readTheme, uploadFiles, writeTarget, type Theme } from './shopify.ts';
@@ -24,9 +24,12 @@ const USAGE = `usage: node src/cli.ts <command> --store <name>
   push --template <file> [--include <file>...]   upload the PDP's files, then prove nothing else changed
   publish --push <id> --product <handle>         template suffix, status Active, Kaching flag, checkout test
   checkout-test --url <url>                      add to cart > cart > checkout in a browser, then clear the cart
-  rollback --push <id>                           undo one push`;
+  rollback --push <id> [--dry-run]               undo one push`;
 
 const say = (s = ''): void => console.log(s);
+const fail = (m: string): never => {
+  throw new Error(m);
+};
 const list = (title: string, items: readonly string[], verbose = true): void => {
   say(`${title}: ${items.length}`);
   if (verbose) for (const i of items) say(`  ${i}`);
@@ -230,12 +233,21 @@ function push(store: Store, template: string, include: string[]): boolean {
     writeRecord(p.dir, record);
     const files = Object.fromEntries(paths.map((f) => [f, fs.readFileSync(path.join(p.dir, f))]));
     say(`uploading ${paths.length} file(s) to theme ${theme.id} (${theme.role})...`);
-    uploadFiles(store.store, theme, files);
+    let refused: string[];
+    try {
+      refused = uploadFiles(store.store, theme, files);
+    } catch (e) {
+      refused = [`the upload stopped: ${e instanceof Error ? e.message : String(e)}`];
+    }
+    // Whatever happened, read live back: the record must say what is really there.
     const after = readRemote(store, theme.id);
     try {
       const uploaded = Object.fromEntries(paths.map((f) => [f, p.staging[f] ?? '']));
-      record.problems = verifyUpload(p.live.snapshot, after.snapshot, uploaded);
+      record.problems = [...refused, ...verifyUpload(p.live.snapshot, after.snapshot, uploaded)];
       record.verified = record.problems.length === 0;
+      // Only what landed is recorded as pushed, so a rollback undoes exactly that.
+      record.added = record.added.filter((a) => after.snapshot[a.path] === a.hash);
+      record.updated = record.updated.filter((u) => after.snapshot[u.path] === u.after);
       const owned: Owned = { ...p.owned };
       for (const f of p.check.add) if (after.snapshot[f] === p.staging[f]) owned[f] = { push: record.id, date: at };
       writeOwned(p.dir, owned);
@@ -262,12 +274,23 @@ function push(store: Store, template: string, include: string[]): boolean {
 
 // --- rollback --------------------------------------------------------------------------------------------------------
 
-async function rollback(store: Store, id: string): Promise<boolean> {
+async function rollback(store: Store, id: string, dryRun: boolean): Promise<boolean> {
   const dir = syncClone(store);
   const record = readRecord(dir, id);
   if (record.rolledBack) throw new Error(`${id} was already rolled back at ${record.rolledBack.at}`);
   if (record.themeId !== store.liveThemeId) throw new Error(`${id} went to theme ${record.themeId}, the store file names ${store.liveThemeId}`);
-  const theme = writeTarget(store.store, record.themeId);
+  // The record is in a repo skills also write to: it may only touch builder files this push added, never a protected path.
+  const owned = readOwned(dir);
+  const forged = [
+    ...record.added.filter((a) => owned[a.path]?.push !== id).map((a) => `${a.path}: not in owned.json as added by this push`),
+    ...record.updated.filter((u) => !owned[u.path]).map((u) => `${u.path}: not in owned.json`),
+    ...[...record.added, ...record.updated].filter((f) => isProtected(f.path, store.protected)).map((f) => `${f.path}: protected path`),
+  ];
+  if (forged.length) {
+    list('BLOCKED: this record names files a push could not have written', forged);
+    return false;
+  }
+  const theme = dryRun ? (listThemes(store.store).find((t) => t.id === record.themeId) ?? fail(`theme ${record.themeId} is gone`)) : writeTarget(store.store, record.themeId);
   const pre = readRemote(store, theme.id);
   try {
     // Refuse when a file moved after this push (a later push or a hand edit): undo that first.
@@ -278,6 +301,14 @@ async function rollback(store: Store, id: string): Promise<boolean> {
     if (moved.length) {
       list('BLOCKED: changed on live after this push (roll back the later push first, or look)', moved);
       return false;
+    }
+    if (dryRun) {
+      say(`rollback ${id} on theme ${theme.id} "${theme.name}" (${theme.role}), dry run:`);
+      if (record.product) say(`product ${record.product.handle}: back to template suffix ${record.product.before.templateSuffix ?? '(default)'}, status ${record.product.before.status}`);
+      list('delete (added by this push)', record.added.map((a) => a.path).filter((p) => p in pre.snapshot));
+      list('restore (updated by this push)', record.updated.map((u) => `${u.path} from staging ${u.restoreFrom.slice(0, 7)}`));
+      say('nothing else on live is touched');
+      return true;
     }
     const restored: Record<string, Uint8Array> = {};
     for (const u of record.updated) {
@@ -292,29 +323,36 @@ async function rollback(store: Store, id: string): Promise<boolean> {
     }
     // 2. delete what the push added, 3. restore what it updated
     const toDelete = record.added.map((a) => a.path).filter((p) => p in pre.snapshot);
+    const refused: string[] = [];
+    const attempt = (what: string, run: () => string[]): void => {
+      try {
+        refused.push(...run());
+      } catch (e) {
+        refused.push(`${what} stopped: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    };
     if (toDelete.length) {
       say(`deleting ${toDelete.length} file(s) from theme ${theme.id} (${theme.role})...`);
-      deleteFiles(store.store, theme, toDelete);
+      attempt('the delete', () => deleteFiles(store.store, theme, toDelete));
     }
     if (Object.keys(restored).length) {
       say(`restoring ${Object.keys(restored).length} file(s)...`);
-      uploadFiles(store.store, theme, restored);
+      attempt('the restore', () => uploadFiles(store.store, theme, restored));
     }
     const post = readRemote(store, theme.id);
     try {
       const restoredHashes = Object.fromEntries(record.updated.map((u) => [u.path, u.before]));
-      const problems = verifyRollback(pre.snapshot, post.snapshot, toDelete, restoredHashes);
+      const problems = [...refused, ...verifyRollback(pre.snapshot, post.snapshot, toDelete, restoredHashes)];
       const prePushLock = showAt(dir, record.stagingCommit, '.page-clone/live.lock.json');
       const prePush = prePushLock ? (JSON.parse(prePushLock.toString('utf8')) as { files: Snapshot }).files : null;
       const sincePush = prePush ? diff(prePush, post.snapshot) : null;
       record.rolledBack = { at: new Date().toISOString(), by: who(), verified: problems.length === 0, problems };
       writeRecord(dir, record);
-      const owned = readOwned(dir);
-      for (const p of toDelete) delete owned[p];
+      for (const p of toDelete) if (!(p in post.snapshot)) delete owned[p];
       writeOwned(dir, owned);
       const lock = readLock(dir);
       if (problems.length === 0 && lock && diffSize(diff(lock.files, pre.snapshot)) === 0) writeLock(dir, { themeId: theme.id, takenAt: new Date().toISOString(), files: post.snapshot });
-      else say('lock left as it was: live had moved from it before the rollback, run status');
+      else say('lock left as it was (the rollback is not verified, or live had moved from the lock before it): run status');
       const commit = commitAndPush(dir, store, `pdp-sync rollback ${record.id}${problems.length ? ' (NOT VERIFIED)' : ''}`);
       say(`live before rollback: ${Object.keys(pre.snapshot).length} files; after: ${Object.keys(post.snapshot).length} files; staging ${commit.slice(0, 7)}`);
       if (sincePush) {
@@ -367,7 +405,7 @@ async function main(): Promise<number> {
     case 'pull': pull(store, o['dry-run'] ?? false); return 0;
     case 'plan': return plan(store, need(o.template, 'template'), o.include ?? []) ? 0 : 1;
     case 'push': return push(store, need(o.template, 'template'), o.include ?? []) ? 0 : 1;
-    case 'rollback': return (await rollback(store, need(o.push, 'push'))) ? 0 : 1;
+    case 'rollback': return (await rollback(store, need(o.push, 'push'), o['dry-run'] ?? false)) ? 0 : 1;
     case 'publish': return (await publish(store, need(o.push, 'push'), need(o.product, 'product'))) ? 0 : 1;
     case 'checkout-test': {
       const r = await checkoutTest(store, need(o.url, 'url'));

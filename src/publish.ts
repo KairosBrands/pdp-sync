@@ -120,5 +120,11 @@ export async function restoreProduct(store: Store, record: PushRecord): Promise<
   if (!record.product) return;
   allowLive('rollback of a published push');
   const token = await adminToken(store);
+  const now = await findProduct(store, token, record.product.handle);
+  const after = record.product.after;
+  // Someone changed the product since publish (or the record is not what it says): a person decides, not the app.
+  if (now.id !== record.product.id || !after || now.templateSuffix !== after.templateSuffix || now.status !== after.status) {
+    throw new Error(`product ${record.product.handle} is not as publish left it (now suffix ${now.templateSuffix ?? '(default)'}, status ${now.status}); nothing rolled back`);
+  }
   await updateProduct(store, token, record.product.id, record.product.before);
 }

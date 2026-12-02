@@ -139,7 +139,9 @@ export function references(path: string, text: string): { paths: string[]; dynam
   }
   for (const m of code.matchAll(/\bcontent_for\s+(['"])block\1\s*,\s*type:\s*(['"])([^'"]+)\2/g)) paths.add(`blocks/${m[3]}.liquid`);
   for (const m of code.matchAll(/(['"])([^'"{}]+)\1\s*\|\s*(asset_url|asset_img_url|inline_asset_content)\b/g)) paths.add(`assets/${m[2]}`);
-  for (const m of code.matchAll(/(?:{%-?|^)\s*(render|include)\s+([A-Za-z_][\w.[\]]*)/gm)) dynamic.push(`${path}: ${m[1]} ${m[2]}`);
+  for (const m of code.matchAll(/(?:{%-?|^)\s*(render|include)\s+([A-Za-z_][\w.[\]]*)/gm)) {
+    if (!(m[1] === 'render' && m[2] === 'block')) dynamic.push(`${path}: ${m[1]} ${m[2]}`); // `render block` draws an app block
+  }
   return { paths: [...paths].sort(), dynamic };
 }
 
@@ -150,7 +152,52 @@ export type PdpFiles = {
   needed: string[];
   /** Names built at runtime: the files behind them are not found here (pass them with --include). */
   dynamic: string[];
+  /** Blocks in the template whose type the section's schema does not define: Shopify refuses such a template. */
+  badBlocks?: string[];
 };
+
+/** The block types a section's {% schema %} accepts, or null when it has no readable schema. */
+export function schemaBlocks(liquid: string): { types: Set<string>; theme: boolean; app: boolean } | null {
+  const m = /{%-?\s*schema\s*-?%}([\s\S]*?){%-?\s*endschema\s*-?%}/.exec(liquid);
+  if (!m?.[1]) return null;
+  try {
+    const blocks = (JSON.parse(m[1]) as { blocks?: unknown }).blocks;
+    const types = new Set(Array.isArray(blocks) ? blocks.map((b) => String((b as { type?: unknown }).type)) : []);
+    return { types, theme: types.has('@theme'), app: types.has('@app') };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Each section block in a template checked against its section's schema. Shopify refuses the whole template when one type
+ * is not defined there (seen on 2 Dec 2026: "Invalid value for type in block 'person_20'. Type must be defined in schema.").
+ * ponytail: top-level section blocks only; nested theme blocks are not checked.
+ */
+export function undefinedBlocks(template: string, text: ReadonlyMap<string, string>, exists: (p: string) => boolean): string[] {
+  const json = text.get(template);
+  if (json === undefined) return [];
+  let parsed: { sections?: Record<string, { type?: unknown; blocks?: Record<string, { type?: unknown }> }> };
+  try {
+    parsed = JSON.parse(stripComment(json.replace(/\r\n/g, '\n')));
+  } catch {
+    return ['the template is not valid JSON'];
+  }
+  const out: string[] = [];
+  for (const [id, section] of Object.entries(parsed.sections ?? {})) {
+    if (typeof section.type !== 'string' || section.type.startsWith('shopify://')) continue;
+    const file = `sections/${section.type}.liquid`;
+    const schema = schemaBlocks(text.get(file) ?? '');
+    if (!schema) continue;
+    for (const [blockId, block] of Object.entries(section.blocks ?? {})) {
+      const type = String(block.type);
+      const ok = type.startsWith('shopify://apps/') ? schema.app
+        : schema.types.has(type) || (schema.theme && exists(`blocks/${type}.liquid`));
+      if (!ok) out.push(`block "${blockId}" in section "${id}" has type "${type}", which ${file} does not define`);
+    }
+  }
+  return out;
+}
 
 export function pdpFiles(
   template: string,
@@ -182,7 +229,8 @@ export function pdpFiles(
       }
     }
   }
-  return { files: [...files].sort(), needed: [...needed].sort(), dynamic };
+  const badBlocks = undefinedBlocks(template, stagingText, (p) => stagingPaths.has(p) || livePaths.has(p));
+  return { files: [...files].sort(), needed: [...needed].sort(), dynamic, badBlocks };
 }
 
 /** Staging-only files that no file in staging names: what a runtime name may need, listed by `plan`. */
@@ -249,6 +297,7 @@ export function checkPush(input: {
   for (const p of pdp.needed) {
     if (!(p in live) && !pdp.files.includes(p)) blocks.push({ rule: 6, path: p, why: 'needed by the template, neither on live nor in the push' });
   }
+  for (const why of pdp.badBlocks ?? []) blocks.push({ rule: 6, path: pdp.files.find((f) => f.startsWith('templates/')) ?? '', why });
   const add = pdp.files.filter((p) => p in staging && !(p in live));
   const update = pdp.files.filter((p) => p in live && owned.has(p) && staging[p] !== undefined && staging[p] !== live[p]);
   const same = pdp.files.filter((p) => p in live && owned.has(p) && staging[p] === live[p]);

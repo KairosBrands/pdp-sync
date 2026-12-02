@@ -100,14 +100,31 @@ function stage(files: Record<string, Uint8Array>): string {
 
 const only = (paths: string[]): string[] => paths.flatMap((p) => ['--only', p]);
 
-/** Uploads exactly these files to the theme, deleting nothing. Call writeTarget first. */
-export function uploadFiles(store: string, theme: Theme, files: Record<string, Uint8Array>): string {
+/**
+ * Shopify's refusals from a `theme push --json` answer: {"theme": {..., "errors": {"<file>": ["<message>"]}}}. The push
+ * still exits 0 when a file is refused, so this is read every time.
+ */
+export function pushErrors(out: string): string[] {
+  for (const line of out.split('\n')) {
+    if (!line.startsWith('{"theme"')) continue;
+    try {
+      const errors = (JSON.parse(line) as { theme?: { errors?: Record<string, unknown> } }).theme?.errors ?? {};
+      return Object.entries(errors).map(([f, m]) => `Shopify refused ${f}: ${Array.isArray(m) ? m.join(' ') : String(m)}`);
+    } catch {
+      return [`unreadable push answer: ${line.slice(0, 200)}`];
+    }
+  }
+  return [];
+}
+
+/** Uploads exactly these files to the theme, deleting nothing. Call writeTarget first. Returns Shopify's refusals. */
+export function uploadFiles(store: string, theme: Theme, files: Record<string, Uint8Array>): string[] {
   const paths = Object.keys(files);
   if (!paths.length) throw new Error('nothing to upload');
   const dir = stage(files);
   try {
-    return shopify(['theme', 'push', '--store', store, '--theme', String(theme.id), '--path', dir, '--nodelete', '--json',
-      ...(theme.role === 'live' ? ['--allow-live'] : []), ...only(paths)]);
+    return pushErrors(shopify(['theme', 'push', '--store', store, '--theme', String(theme.id), '--path', dir, '--nodelete', '--json',
+      ...(theme.role === 'live' ? ['--allow-live'] : []), ...only(paths)]));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -117,13 +134,13 @@ export function uploadFiles(store: string, theme: Theme, files: Record<string, U
  * Deletes exactly these files from the theme: a push without --nodelete, limited by --only, from a folder that lacks them.
  * Proven on a development theme on 2 Dec 2026: it removed the one named file and left the other 520 alone (docs/REHEARSAL.md).
  */
-export function deleteFiles(store: string, theme: Theme, paths: string[]): string {
+export function deleteFiles(store: string, theme: Theme, paths: string[]): string[] {
   if (!paths.length) throw new Error('nothing to delete');
   for (const p of paths) if (!isThemePath(p)) throw new Error(`refusing to delete ${p}`);
   const dir = stage({});
   try {
-    return shopify(['theme', 'push', '--store', store, '--theme', String(theme.id), '--path', dir, '--json',
-      ...(theme.role === 'live' ? ['--allow-live'] : []), ...only(paths)]);
+    return pushErrors(shopify(['theme', 'push', '--store', store, '--theme', String(theme.id), '--path', dir, '--json',
+      ...(theme.role === 'live' ? ['--allow-live'] : []), ...only(paths)]));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

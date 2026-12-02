@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  checkPush, diff, hashFile, isProtected, isThemePath, pdpFiles, planPull, references, unreferenced, verifyRollback, verifyUpload,
+  checkPush, diff, hashFile, isProtected, isThemePath, pdpFiles, planPull, references, undefinedBlocks, unreferenced, verifyRollback, verifyUpload,
   type PdpFiles, type Snapshot,
 } from './rules.ts';
 
@@ -128,6 +128,7 @@ test('references: Liquid names snippets, sections, assets; comments are ignored;
   const r = references('sections/pdp-hero.liquid', stagingText.get('sections/pdp-hero.liquid') ?? '');
   assert.deepEqual(r.paths, ['assets/pdp.css', 'snippets/cart-drawer.liquid', 'snippets/pdp-icon.liquid']);
   assert.deepEqual(references('snippets/pdp-icon.liquid', '{% render icon_name %}').dynamic, ['snippets/pdp-icon.liquid: render icon_name']);
+  assert.deepEqual(references('sections/x.liquid', '{%- when "@app" -%}{% render block %}').dynamic, []); // an app block, not a snippet
   assert.deepEqual(references('layout/x.liquid', "{% sections 'header-group' %}{% section 'announcement' %}").paths, ['sections/announcement.liquid', 'sections/header-group.json']);
 });
 
@@ -214,6 +215,20 @@ test('push rule 5: protected paths (layout, config, locales, templates without a
 test('push rule 6: the template needs a file that is neither on live nor in the push', () => {
   const r = guard({ pdp: pdp(['templates/product.pdp.json'], ['sections/shared.liquid', 'snippets/missing.liquid']) });
   assert.deepEqual(rules(r), ['6 snippets/missing.liquid']);
+});
+
+test('push rule 6: a template block whose type the section schema does not define (Shopify refuses the template)', () => {
+  const text = new Map([
+    ['templates/product.pdp.json', JSON.stringify({ sections: { main: { type: 'buy', blocks: { person_20: { type: 'person' }, t: { type: 'title' }, app: { type: 'shopify://apps/k/blocks/x/1' }, star: { type: 'star' } } } }, order: ['main'] })],
+    ['sections/buy.liquid', '{% schema %}{"name":"Buy","blocks":[{"type":"title"},{"type":"@app"},{"type":"@theme"}]}{% endschema %}'],
+  ]);
+  const bad = undefinedBlocks('templates/product.pdp.json', text, (p) => p === 'blocks/star.liquid');
+  assert.deepEqual(bad, ['block "person_20" in section "main" has type "person", which sections/buy.liquid does not define']);
+  const r = guard({ pdp: { ...pdp(['templates/product.pdp.json']), badBlocks: bad } });
+  assert.deepEqual(rules(r), ['6 templates/product.pdp.json']);
+  // no @app in the schema: an app block is refused too
+  const noApp = new Map([...text, ['sections/buy.liquid', '{% schema %}{"blocks":[{"type":"title"},{"type":"person"},{"type":"star"}]}{% endschema %}']]);
+  assert.equal(undefinedBlocks('templates/product.pdp.json', noApp, () => false).length, 1);
 });
 
 test('push rule 6: an --include that is not in staging', () => {
