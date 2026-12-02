@@ -29,6 +29,23 @@ async function firstVisible(l: Locator): Promise<Locator | null> {
 const checkoutButton = (page: Page): Promise<Locator | null> =>
   firstVisible(page.locator('button[name="checkout"], input[name="checkout"], a[href*="/checkout"], button, a[role="button"]').filter({ hasText: /check\s?out/i }));
 
+/**
+ * Where the checkout button landed, against the store's checkout host. On the storefront's own domain only Shopify's
+ * checkout path counts (`/checkouts/...`), so a cart or product page on that host is not a pass.
+ */
+export function judgeLanding(landed: URL, before: string, store: Pick<Store, 'key' | 'domain' | 'checkoutHost'>): Pick<CheckoutResult, 'result' | 'why'> {
+  if (landed.toString() === before) return { result: 'fail', why: 'the checkout button did not leave the page' };
+  const host = store.checkoutHost;
+  if (!host) return { result: 'unconfirmed', why: `no expected checkout host in stores/${store.key}.json yet, so this cannot pass` };
+  if (landed.host !== host && !landed.host.endsWith(`.${host}`)) return { result: 'fail', why: `expected ${host}, landed on ${landed.host}` };
+  const storefront = landed.host === store.domain || landed.host === `www.${store.domain}`;
+  if (storefront && !landed.pathname.includes('/checkouts/')) return { result: 'fail', why: `landed on ${landed.host}${landed.pathname}, which is not Shopify's checkout` };
+  return { result: 'pass', why: `landed on the expected checkout at ${landed.host}` };
+}
+
+const addButton = (page: Page): Promise<Locator | null> =>
+  firstVisible(page.locator('form[action*="/cart/add"] [type="submit"], form[action*="/cart/add"] button[name="add"]'));
+
 function blockedBy(text: string, status: number | undefined, url: string): string {
   if (status === 429) return 'the store answered 429 (too many requests)';
   if (/\/password/.test(url)) return 'the store shows its password page';
@@ -42,6 +59,7 @@ export async function checkoutTest(store: Store, url: string): Promise<CheckoutR
     throw new Error(`checkout-test only opens pages on ${store.domain}, not ${start.host}`);
   }
   const out: CheckoutResult = { landed: 'nowhere', result: 'fail', why: '', cartCleared: false, kachingWidget: false, at: new Date().toISOString() };
+  let via = '';
   const browser = await chromium.launch();
   try {
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
@@ -56,9 +74,27 @@ export async function checkoutTest(store: Store, url: string): Promise<CheckoutR
     out.kachingWidget = await page.evaluate(() => [...document.querySelectorAll('[class*="kaching" i], [id*="kaching" i]')]
       .some((e) => (e as HTMLElement).offsetHeight > 0)).catch(() => false);
     await page.keyboard.press('Escape'); // a newsletter popup in the way
-    const add = await firstVisible(page.locator('form[action*="/cart/add"] [type="submit"], form[action*="/cart/add"] button[name="add"]'));
+    let add = await addButton(page);
     if (!add) {
-      out.why = 'no visible add to cart button in a /cart/add form';
+      // An advertorial or landing page has no buy box: follow its own link to a product on this store, as a visitor would.
+      const cta = await firstVisible(page.locator('a[href*="/products/"]'));
+      if (cta) {
+        await cta.scrollIntoViewIfNeeded().catch(() => {});
+        await cta.click({ timeout: 10_000 });
+        await page.waitForLoadState('load', { timeout: 90_000 }).catch(() => {});
+        await page.waitForTimeout(2500);
+        const now = new URL(page.url());
+        via = `${now.host}${now.pathname}`;
+        if (now.host !== start.host) {
+          out.why = `the page's product link left the store for ${now.host}`;
+          return out;
+        }
+        await page.keyboard.press('Escape');
+        add = await addButton(page);
+      }
+    }
+    if (!add) {
+      out.why = via ? 'no visible add to cart button on the product the page links to' : 'no visible add to cart button in a /cart/add form, and no link to a product';
       return out;
     }
     await add.scrollIntoViewIfNeeded().catch(() => {});
@@ -92,21 +128,14 @@ export async function checkoutTest(store: Store, url: string): Promise<CheckoutR
     await page.waitForURL((u) => u.toString() !== before && (/checkout/i.test(u.pathname) || u.host !== start.host), { timeout: 60_000 }).catch(() => {});
     await page.waitForLoadState('load', { timeout: 60_000 }).catch(() => {});
     await page.waitForTimeout(3000);
-    const landed = new URL(page.url());
     out.landed = masked(page.url());
-    if (landed.toString() === before) out.why = 'the checkout button did not leave the page';
-    else if (!store.checkoutHost) {
-      out.result = 'unconfirmed';
-      out.why = `no expected checkout host in stores/${store.key}.json yet (open question for Henry), so this cannot pass`;
-    } else if (landed.host === store.checkoutHost || landed.host.endsWith(`.${store.checkoutHost}`)) {
-      out.result = 'pass';
-      out.why = `landed on the expected host ${store.checkoutHost}`;
-    } else out.why = `expected ${store.checkoutHost}, landed on ${landed.host}`;
+    Object.assign(out, judgeLanding(new URL(page.url()), before, store));
     return out;
   } catch (e) {
     out.why = `the test stopped: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`;
     return out;
   } finally {
+    if (via) out.why = `via ${via}: ${out.why}`;
     // Always: back on the store, empty the cart, and prove it is empty.
     try {
       const page = await (browser.contexts()[0] ?? (await browser.newContext())).newPage();

@@ -205,6 +205,7 @@ export function readOwned(dir: string): Owned {
 
 const HASH = /^[0-9a-f]{64}$/;
 const PRODUCT_STATUS = /^(ACTIVE|DRAFT|ARCHIVED|UNLISTED)$/;
+const PAGE_STATUS = /^(PUBLISHED|HIDDEN)$/;
 
 /**
  * A push record, checked field by field. Records live in the staging repo, which skills can also commit to, so a record
@@ -226,7 +227,8 @@ export function readRecord(dir: string, id: string): PushRecord {
   num(o.themeId, 'themeId');
   if (typeof o.verified !== 'boolean') bad('verified');
   if (o.themeRole !== 'live' && o.themeRole !== 'development') bad('themeRole');
-  if (!/^templates\/(product|page)\.[\w-]+\.json$/.test(str(o.template, 'template'))) bad('template');
+  const template = str(o.template, 'template');
+  if (!/^templates\/(product|page)\.[\w-]+\.json$/.test(template)) bad('template');
   if (!SHA.test(str(o.stagingCommit, 'stagingCommit'))) bad('stagingCommit');
   if (!Array.isArray(o.added) || !Array.isArray(o.updated)) bad('added/updated');
   for (const a of o.added as unknown[]) {
@@ -238,12 +240,14 @@ export function readRecord(dir: string, id: string): PushRecord {
     if (!isThemePath(str(e.path, 'updated.path')) || !HASH.test(str(e.before, 'before')) || !HASH.test(str(e.after, 'after')) || !SHA.test(str(e.restoreFrom, 'restoreFrom'))) bad('updated entry');
   }
   if (o.product !== undefined) {
+    // `product` holds a page for a page template: the id's type and the statuses must match the template.
     const p = obj(o.product, 'product');
-    if (!/^gid:\/\/shopify\/Product\/\d+$/.test(str(p.id, 'product.id'))) bad('product.id');
+    const page = template.startsWith('templates/page.');
+    if (!(page ? /^gid:\/\/shopify\/Page\/\d+$/ : /^gid:\/\/shopify\/Product\/\d+$/).test(str(p.id, 'product.id'))) bad('product.id');
     for (const k of ['before', 'after'] as const) {
       if (p[k] === undefined && k === 'after') continue;
       const s = obj(p[k], `product.${k}`);
-      if (!PRODUCT_STATUS.test(str(s.status, 'status')) || !(s.templateSuffix === null || (typeof s.templateSuffix === 'string' && /^[\w-]*$/.test(s.templateSuffix)))) bad(`product.${k}`);
+      if (!(page ? PAGE_STATUS : PRODUCT_STATUS).test(str(s.status, 'status')) || !(s.templateSuffix === null || (typeof s.templateSuffix === 'string' && /^[\w-]*$/.test(s.templateSuffix)))) bad(`product.${k}`);
     }
   }
   return o as unknown as PushRecord;

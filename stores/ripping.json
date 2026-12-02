@@ -7,7 +7,7 @@
   "stagingThemeId": 169032614134,
   "stagingRepo": "https://github.com/KairosBrands/Revella-base-theme.git",
   "stagingBranch": "main",
-  "checkoutHost": null,
+  "checkoutHost": "wellnessplanned.com",
   "protected": [
     "sections/header.liquid",
     "sections/footer.liquid",

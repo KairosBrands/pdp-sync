@@ -22,11 +22,12 @@ const USAGE = `usage: node src/cli.ts <command> --store <name>
   pull [--dry-run]                               bring live into staging
   plan --template <file> [--include <file>...]   what a push would upload, or why it is blocked (read-only)
   push --template <file> [--include <file>...]   upload the PDP's files, then prove nothing else changed
-  publish --push <id> --product <handle>         template suffix, status Active, Kaching flag, checkout test
+  publish --push <id> --handle <handle>          product or page: template suffix, shown (Active / published),
+                                                 Kaching flag, checkout test
   checkout-test --url <url>                      add to cart > cart > checkout in a browser, then clear the cart
   rollback --push <id> [--dry-run]               undo one push
   (push, publish and rollback take --at <commit>: refuse unless staging is still at the commit a reviewer saw)
-  access                                        the connector app's scopes: products and Files, no themes (read-only)`;
+  access                                         the connector app's scopes: products, pages and Files, no themes (read-only)`;
 
 const say = (s = ''): void => console.log(s);
 const fail = (m: string): never => {
@@ -201,7 +202,7 @@ function report(store: Store, template: string, p: Prepared): void {
   list('names built at runtime, not followed (pass the files with --include)', p.pdp.dynamic);
   list('staging-only files nothing names (not in this push)', p.orphans);
   const suffix = template.replace(/^templates\/\w+\.|\.json$/g, '');
-  say(`preview after the push: https://${store.domain}/${template.startsWith('templates/page.') ? 'pages/<handle>' : 'products/<handle>'}?view=${suffix}`);
+  say(`preview after the push: https://${store.domain}/${template.startsWith('templates/page.') ? 'pages/<any page on live>' : 'products/<handle>'}?view=${suffix}`);
 }
 
 async function plan(store: Store, template: string, include: string[]): Promise<boolean> {
@@ -311,7 +312,7 @@ async function rollback(store: Store, id: string, dryRun: boolean, at?: string):
     ...record.added.filter((a) => owned[a.path]?.push !== id).map((a) => `${a.path}: not in owned.json as added by this push`),
     ...record.updated.filter((u) => !owned[u.path]).map((u) => `${u.path}: not in owned.json`),
     ...[...record.added, ...record.updated].filter((f) => isProtected(f.path, store.protected)).map((f) => `${f.path}: protected path`),
-    ...(record.product && (record.themeRole !== 'live' || !record.template.startsWith('templates/product.')) ? [`product ${record.product.handle}: publish only runs on a live product template push`] : []),
+    ...(record.product && record.themeRole !== 'live' ? [`${record.product.handle}: publish only runs on a live push`] : []),
   ];
   if (forged.length) {
     list('BLOCKED: this record names files a push could not have written', forged);
@@ -336,7 +337,7 @@ async function rollback(store: Store, id: string, dryRun: boolean, at?: string):
     }
     if (dryRun) {
       say(`rollback ${id} on theme ${theme.id} "${theme.name}" (${theme.role}), dry run:`);
-      if (record.product) say(`product ${record.product.handle}: back to template suffix ${record.product.before.templateSuffix ?? '(default)'}, status ${record.product.before.status}`);
+      if (record.product) say(`${record.product.handle}: back to template suffix ${record.product.before.templateSuffix ?? '(default)'}, status ${record.product.before.status}`);
       list('delete (added by this push)', toDelete);
       list('restore (updated by this push)', toRestore.map((u) => `${u.path} from staging ${u.restoreFrom.slice(0, 7)}`));
       say('nothing else on live is touched');
@@ -348,10 +349,10 @@ async function rollback(store: Store, id: string, dryRun: boolean, at?: string):
       if (!bytes || hashFile(u.path, bytes) !== u.before) throw new Error(`cannot find the earlier ${u.path} at staging ${u.restoreFrom}`);
       restored[u.path] = bytes;
     }
-    // 1. the product first, so no live product points at a template about to go
+    // 1. the product (or page) first, so nothing live points at a template about to go
     if (record.product) {
       await restoreProduct(store, record);
-      say(`product ${record.product.handle}: back to template suffix ${record.product.before.templateSuffix ?? '(default)'}, status ${record.product.before.status}`);
+      say(`${record.product.handle}: back to template suffix ${record.product.before.templateSuffix ?? '(default)'}, status ${record.product.before.status}`);
     }
     // 2. delete what the push added, 3. restore what it updated
     const refused: string[] = [];
@@ -418,7 +419,7 @@ async function main(): Promise<number> {
       include: { type: 'string', multiple: true },
       'dry-run': { type: 'boolean' },
       push: { type: 'string' },
-      product: { type: 'string' },
+      handle: { type: 'string' },
       url: { type: 'string' },
       at: { type: 'string' },
       verbose: { type: 'boolean' },
@@ -441,7 +442,7 @@ async function main(): Promise<number> {
     case 'plan': return (await plan(store, need(o.template, 'template'), o.include ?? [])) ? 0 : 1;
     case 'push': return (await push(store, need(o.template, 'template'), o.include ?? [], o.at)) ? 0 : 1;
     case 'rollback': return (await rollback(store, need(o.push, 'push'), o['dry-run'] ?? false, o.at)) ? 0 : 1;
-    case 'publish': return (await publish(store, need(o.push, 'push'), need(o.product, 'product'), o.at)) ? 0 : 1;
+    case 'publish': return (await publish(store, need(o.push, 'push'), need(o.handle, 'handle'), o.at)) ? 0 : 1;
     case 'checkout-test': {
       const r = await checkoutTest(store, need(o.url, 'url'));
       say(`checkout test: ${r.result.toUpperCase()}: landed on ${r.landed}; ${r.why}; cart ${r.cartCleared ? 'cleared' : 'NOT CLEARED'}`);
@@ -452,7 +453,7 @@ async function main(): Promise<number> {
       const problems = scopeProblems(granted);
       say(`connector app on ${store.store}: ${granted.join(', ') || '(no scopes)'}`);
       for (const p of problems) say(`PROBLEM: ${p}`);
-      say(problems.length ? 'NOT READY' : 'READY: products and Files, no theme access');
+      say(problems.length ? 'NOT READY' : 'READY: products, pages and Files, no theme access');
       return problems.length ? 1 : 0;
     }
     default: throw new Error(`unknown command ${cmd}\n${USAGE}`);

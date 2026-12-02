@@ -16,10 +16,10 @@ Node 22.18+ (runs the TypeScript directly), Shopify CLI 4.x installed globally, 
 npm install
 node src/cli.ts status        --store ripping
 node src/cli.ts pull          --store ripping [--dry-run]
-node src/cli.ts plan          --store ripping --template templates/product.<slug>.json [--include <file>...]
-node src/cli.ts push          --store ripping --template templates/product.<slug>.json [--include <file>...]
-node src/cli.ts publish       --store ripping --push <push id> --product <handle>
-node src/cli.ts checkout-test --store ripping --url https://wellnessplanned.com/products/<handle>
+node src/cli.ts plan          --store ripping --template templates/<product|page>.<slug>.json [--include <file>...]
+node src/cli.ts push          --store ripping --template templates/<product|page>.<slug>.json [--include <file>...]
+node src/cli.ts publish       --store ripping --push <push id> --handle <product or page handle>
+node src/cli.ts checkout-test --store ripping --url https://wellnessplanned.com/<products|pages>/<handle>
 node src/cli.ts rollback      --store ripping --push <push id> [--dry-run]
 node src/cli.ts access        --store ripping
 npm test && npm run check
@@ -29,13 +29,14 @@ npm test && npm run check
 - The state under `.page-clone/` is in a repo skills also commit to. Every command stops when the last commit that changed it is not pdp-sync's (a mistake, not forgery: a GitHub push ruleset that lets only the app's token change `.page-clone/owned.json`, `live.lock.json` and `pushes/` is the real lock). A push commits its record before uploading, so a run that dies still leaves something rollback can use. `--at <commit>` makes push, publish and rollback refuse unless staging is still at the commit a reviewer saw; the workflow passes it from the plan job.
 - The app keeps its own clone of the staging repo under `work/<store>/staging` (no line ending conversion) and its state in that repo under `.page-clone/` (`live.lock.json`, `owned.json`, `pushes/<id>.json`).
 - Theme I/O goes through Shopify CLI: the CLI login locally, `SHOPIFY_CLI_THEME_TOKEN` (Theme Access) in CI. Any `SHOPIFY_FLAG_*` variable is dropped before the CLI runs.
-- Writing to a live-role theme, and changing a product (`publish`, the product step of `rollback`), needs `PDP_SYNC_ALLOW_LIVE=1` set by a person for that one command. Named unpublished themes are refused; CLI development themes are allowed, for rehearsals.
-- `publish` and `access` need `PDP_SYNC_CLIENT_ID` and `PDP_SYNC_CLIENT_SECRET`: the store's connector app "PDP Sync" (products and Files, no theme scopes), made from the store's own admin. Steps in `docs/CONNECTOR-APP.md`.
+- `publish` points a product (product template) or a page (page template) at the pushed template and shows it: product Active, page published. A page must exist first (admin > Online Store > Pages, hidden). The checkout test on a page with no buy box (an advertorial) follows the page's own link to a product.
+- Writing to a live-role theme, and changing a product or page (`publish`, the first step of `rollback`), needs `PDP_SYNC_ALLOW_LIVE=1` set by a person for that one command. Named unpublished themes are refused; CLI development themes are allowed, for rehearsals.
+- `publish` and `access` need `PDP_SYNC_CLIENT_ID` and `PDP_SYNC_CLIENT_SECRET`: the store's connector app "PDP Sync" (products, pages and Files, no theme scopes), made from the store's own admin. Steps in `docs/CONNECTOR-APP.md`.
 
 ## Files
 
 - `src/rules.ts`: the rules of `docs/PLAN.md` section 4 as pure functions (comparison, pull merge, push guard, PDP file discovery, proofs). Tests in `src/rules.test.ts`.
-- `src/shopify.ts`, `src/staging.ts`: Shopify CLI and git. `src/publish.ts`: Admin GraphQL product step. `src/checkout.ts`: Playwright checkout test. `src/cli.ts`: the commands.
+- `src/shopify.ts`, `src/staging.ts`: Shopify CLI and git. `src/publish.ts`: Admin GraphQL product and page step. `src/checkout.ts`: Playwright checkout test. `src/cli.ts`: the commands.
 - `docs/PLAN.md`: what exists, what the research changed, the design, open questions for Henry. `docs/REHEARSAL.md`: what was proven on a development theme.
 - `CLAUDE.md`: rules every agent working here follows.
 
@@ -46,4 +47,4 @@ npm test && npm run check
 3. A page that is already live can be updated, but only files the builder created (`.page-clone/owned.json` in the theme repo). Nothing else is ever overwritten.
 4. Live is synced into staging before every build.
 5. One live theme and one staging theme per store.
-6. After each push, an add-to-cart > checkout test runs on the live URL: it must land on the Reign checkout, clear the cart and place no order.
+6. After each push, an add-to-cart > checkout test runs on the live URL: it must land on the store's checkout, clear the cart and place no order. For wellnessplanned.com that is Shopify's own checkout (`/checkouts/...` on the store domain): Reign belongs to wellness-planned.com, a different store (SP-4676, SP-4760). Henry to confirm.

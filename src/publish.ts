@@ -1,5 +1,5 @@
-// The product step after a push: point the product at the new template and set it Active, through the Admin GraphQL API
-// with the store's connector app "PDP Sync" (docs/CONNECTOR-APP.md). The theme itself is never written here.
+// The step after a push: point the product (or page) at the new template and make it visible, through the Admin GraphQL
+// API with the store's connector app "PDP Sync" (docs/CONNECTOR-APP.md). The theme itself is never written here.
 import { checkoutTest } from './checkout.ts';
 import { commitAndPush, readOwned, readRecord, showAt, syncClone, writeRecord, type ProductState, type PushRecord, type Store } from './staging.ts';
 import { stripComment } from './rules.ts';
@@ -7,7 +7,12 @@ import { stripComment } from './rules.ts';
 // Latest stable on 2 Dec 2026 (shopify.dev/docs/api/usage/versioning). Revisit each quarter.
 const API_VERSION = '2026-10';
 
-type Product = { id: string; handle: string; status: string; templateSuffix: string | null; onlineStoreUrl: string | null };
+/** A product, or a page. A page's status is PUBLISHED or HIDDEN; a product's is Shopify's (ACTIVE, DRAFT, ...). */
+type Target = { id: string; handle: string; status: string; templateSuffix: string | null; onlineStoreUrl: string | null };
+type Kind = 'product' | 'page';
+
+const TEMPLATE = /^templates\/(product|page)\.([\w-]+)\.json$/;
+const SHOWN: Record<Kind, string> = { product: 'ACTIVE', page: 'PUBLISHED' };
 
 /** A product write is a write to the selling store: like a live theme write, a person allows it for one command. */
 function allowLive(what: string): void {
@@ -29,8 +34,8 @@ async function adminToken(store: Store): Promise<string> {
   return body.access_token;
 }
 
-/** The connector app holds products and Files. Any theme scope would let its holder reach the live theme. */
-export const APP_SCOPES = ['read_products', 'write_products', 'read_files', 'write_files'] as const;
+/** The connector app holds products, pages and Files. Any theme scope would let its holder reach the live theme. */
+export const APP_SCOPES = ['read_products', 'write_products', 'read_online_store_pages', 'write_online_store_pages', 'read_files', 'write_files'] as const;
 
 export function scopeProblems(granted: readonly string[]): string[] {
   const has = (s: string): boolean => granted.includes(s) || (s.startsWith('read_') && granted.includes(`write_${s.slice(5)}`));
@@ -57,28 +62,49 @@ async function gql<T>(store: Store, token: string, query: string, variables: Rec
   return body.data;
 }
 
-const FIELDS = 'id handle status templateSuffix onlineStoreUrl';
+const PRODUCT_FIELDS = 'id handle status templateSuffix onlineStoreUrl';
+const PAGE_FIELDS = 'id handle isPublished templateSuffix';
 
-function isProduct(v: unknown): v is Product {
+/** Validates a product or page from the API and gives it one shape. */
+function target(kind: Kind, v: unknown): Target | null {
   const p = v as Record<string, unknown> | null;
-  return !!p && typeof p.id === 'string' && typeof p.handle === 'string' && typeof p.status === 'string'
-    && (p.templateSuffix === null || typeof p.templateSuffix === 'string') && (p.onlineStoreUrl === null || typeof p.onlineStoreUrl === 'string');
+  if (!p || typeof p.id !== 'string' || typeof p.handle !== 'string' || !(p.templateSuffix === null || typeof p.templateSuffix === 'string')) return null;
+  if (kind === 'page') return typeof p.isPublished === 'boolean' ? { id: p.id, handle: p.handle, status: p.isPublished ? 'PUBLISHED' : 'HIDDEN', templateSuffix: p.templateSuffix, onlineStoreUrl: null } : null;
+  if (typeof p.status !== 'string' || !(p.onlineStoreUrl === null || typeof p.onlineStoreUrl === 'string')) return null;
+  return { id: p.id, handle: p.handle, status: p.status, templateSuffix: p.templateSuffix, onlineStoreUrl: p.onlineStoreUrl };
 }
 
-async function findProduct(store: Store, token: string, handle: string): Promise<Product> {
-  const d = await gql<{ product: unknown }>(store, token, `query ($identifier: ProductIdentifierInput!) { product: productByIdentifier(identifier: $identifier) { ${FIELDS} } }`, { identifier: { handle } });
-  if (!isProduct(d.product)) throw new Error(`no product with handle "${handle}" on ${store.store}`);
-  return d.product;
+async function find(store: Store, token: string, kind: Kind, handle: string): Promise<Target> {
+  let found: Target | null = null;
+  if (kind === 'product') {
+    const d = await gql<{ product: unknown }>(store, token, `query ($identifier: ProductIdentifierInput!) { product: productByIdentifier(identifier: $identifier) { ${PRODUCT_FIELDS} } }`, { identifier: { handle } });
+    found = target(kind, d.product);
+  } else {
+    // A search, not a lookup: keep only the exact handle.
+    const d = await gql<{ pages: { nodes: unknown[] } }>(store, token, `query ($q: String!) { pages(first: 10, query: $q) { nodes { ${PAGE_FIELDS} } } }`, { q: `handle:${handle}` });
+    found = d.pages.nodes.map((n) => target(kind, n)).find((t) => t?.handle === handle) ?? null;
+  }
+  if (!found) throw new Error(`no ${kind} with handle "${handle}" on ${store.store}${kind === 'page' ? ' (create it in admin, Online Store > Pages, hidden, then publish)' : ''}`);
+  return found;
 }
 
-async function updateProduct(store: Store, token: string, id: string, state: ProductState): Promise<Product> {
-  const d = await gql<{ productUpdate: { product: unknown; userErrors: { field: string[] | null; message: string }[] } }>(store, token,
-    `mutation ($product: ProductUpdateInput!) { productUpdate(product: $product) { product { ${FIELDS} } userErrors { field message } } }`,
-    { product: { id, templateSuffix: state.templateSuffix, status: state.status } });
-  const errs = d.productUpdate.userErrors;
-  if (errs.length) throw new Error(`Shopify refused the product update: ${errs.map((e) => `${(e.field ?? []).join('.')} ${e.message}`).join('; ')}`);
-  if (!isProduct(d.productUpdate.product)) throw new Error('productUpdate returned no product');
-  return d.productUpdate.product;
+async function update(store: Store, token: string, kind: Kind, id: string, state: ProductState): Promise<Target> {
+  type Payload = { node: unknown; userErrors: { field: string[] | null; message: string }[] };
+  const p = kind === 'product'
+    ? (await gql<{ r: Payload }>(store, token, `mutation ($product: ProductUpdateInput!) { r: productUpdate(product: $product) { node: product { ${PRODUCT_FIELDS} } userErrors { field message } } }`,
+      { product: { id, templateSuffix: state.templateSuffix, status: state.status } })).r
+    : (await gql<{ r: Payload }>(store, token, `mutation ($id: ID!, $page: PageUpdateInput!) { r: pageUpdate(id: $id, page: $page) { node: page { ${PAGE_FIELDS} } userErrors { field message } } }`,
+      { id, page: { templateSuffix: state.templateSuffix, isPublished: state.status === 'PUBLISHED' } })).r;
+  if (p.userErrors.length) throw new Error(`Shopify refused the ${kind} update: ${p.userErrors.map((e) => `${(e.field ?? []).join('.')} ${e.message}`).join('; ')}`);
+  const t = target(kind, p.node);
+  if (!t) throw new Error(`the ${kind} update returned no ${kind}`);
+  return t;
+}
+
+/** Product or page, and the template suffix, from a push's template path. */
+function templateOf(template: string): { kind: Kind; suffix: string } | null {
+  const m = TEMPLATE.exec(template);
+  return m?.[1] && m[2] ? { kind: m[1] as Kind, suffix: m[2] } : null;
 }
 
 /**
@@ -108,25 +134,26 @@ export async function publish(store: Store, pushId: string, handle: string, at?:
     throw new Error(`${pushId} did not push ${record.template} as a builder file`);
   }
   if (record.product) throw new Error(`${pushId} was already published to ${record.product.handle}; roll back first to publish elsewhere`);
-  const m = /^templates\/product\.([\w-]+)\.json$/.exec(record.template);
-  if (!m?.[1]) throw new Error(`${record.template} is not a product template`);
-  const suffix = m[1];
+  const t = templateOf(record.template);
+  if (!t) throw new Error(`${record.template} is not a product or page template`);
+  // Goes into a search query and a URL: a Shopify handle only.
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(handle)) throw new Error(`"${handle}" is not a handle (lowercase letters, digits, hyphens)`);
   const token = await adminToken(store);
-  const product = await findProduct(store, token, handle);
-  // The earlier state is committed before the product changes, so a rollback can always put it back.
-  record.product = { handle, id: product.id, before: { templateSuffix: product.templateSuffix, status: product.status }, at: new Date().toISOString() };
+  const now = await find(store, token, t.kind, handle);
+  // The earlier state is committed before the product or page changes, so a rollback can always put it back.
+  record.product = { handle, id: now.id, before: { templateSuffix: now.templateSuffix, status: now.status }, at: new Date().toISOString() };
   writeRecord(dir, record);
   commitAndPush(dir, store, `pdp-sync publish ${pushId}: ${handle} before`);
-  const after = await updateProduct(store, token, product.id, { templateSuffix: suffix, status: 'ACTIVE' });
+  const after = await update(store, token, t.kind, now.id, { templateSuffix: t.suffix, status: SHOWN[t.kind] });
   record.product.after = { templateSuffix: after.templateSuffix, status: after.status };
   // Committed before the checkout test, so a test that crashes cannot leave a record rollback refuses.
   writeRecord(dir, record);
   commitAndPush(dir, store, `pdp-sync publish ${pushId}: ${handle} after`);
-  console.log(`product ${handle}: template suffix ${product.templateSuffix ?? '(default)'} -> ${after.templateSuffix}, status ${product.status} -> ${after.status}`);
-  if (!after.onlineStoreUrl) console.log(`WARNING: ${handle} has no Online Store URL: it is not on the Online Store sales channel, so the page will not show`);
+  console.log(`${t.kind} ${handle}: template suffix ${now.templateSuffix ?? '(default)'} -> ${after.templateSuffix}, status ${now.status} -> ${after.status}`);
+  if (t.kind === 'product' && !after.onlineStoreUrl) console.log(`WARNING: ${handle} has no Online Store URL: it is not on the Online Store sales channel, so the page will not show`);
   const template = showAt(dir, record.stagingCommit, record.template);
   const kaching = template ? kachingBlocks(template.toString('utf8')) : [];
-  const url = `https://${store.domain}/products/${handle}`;
+  const url = `https://${store.domain}/${t.kind === 'page' ? 'pages' : 'products'}/${handle}`;
   const test = await checkoutTest(store, url);
   record.checkout = { url, landed: test.landed, result: test.result, why: test.why, cartCleared: test.cartCleared, at: test.at };
   record.kaching = kaching.length
@@ -140,23 +167,24 @@ export async function publish(store: Store, pushId: string, handle: string, at?:
 }
 
 /**
- * Rollback step 1: the product back to its suffix and status from before publish. Safe to run again: a product already back
- * is left alone. Only a product that still points at this push's template, as publish left it, is changed; anything else
+ * Rollback step 1: the product (or page) back to its suffix and status from before publish. Safe to run again: one already
+ * back is left alone. Only one that still points at this push's template, as publish left it, is changed; anything else
  * (someone edited it, or the record is not what it says) a person decides.
  */
 export async function restoreProduct(store: Store, record: PushRecord): Promise<void> {
   if (!record.product) return;
   allowLive('rollback of a published push');
   const { handle, id, before } = record.product;
+  const t = templateOf(record.template);
+  if (!t) throw new Error(`${record.template} is not a product or page template; nothing rolled back`);
   const token = await adminToken(store);
-  const now = await findProduct(store, token, handle);
-  if (now.id !== id) throw new Error(`product ${handle} is not the product publish changed; nothing rolled back`);
+  const now = await find(store, token, t.kind, handle);
+  if (now.id !== id) throw new Error(`${t.kind} ${handle} is not the one publish changed; nothing rolled back`);
   if (now.templateSuffix === before.templateSuffix && now.status === before.status) return;
-  const suffix = /^templates\/product\.([\w-]+)\.json$/.exec(record.template)?.[1];
-  // A publish that stopped before writing `after` left the product on this template, Active.
-  const expected = record.product.after ?? { templateSuffix: suffix ?? null, status: 'ACTIVE' };
-  if (!suffix || now.templateSuffix !== suffix || now.templateSuffix !== expected.templateSuffix || now.status !== expected.status) {
-    throw new Error(`product ${handle} is not as publish left it (now suffix ${now.templateSuffix ?? '(default)'}, status ${now.status}); nothing rolled back`);
+  // A publish that stopped before writing `after` left it on this template, shown.
+  const expected = record.product.after ?? { templateSuffix: t.suffix, status: SHOWN[t.kind] };
+  if (now.templateSuffix !== t.suffix || now.templateSuffix !== expected.templateSuffix || now.status !== expected.status) {
+    throw new Error(`${t.kind} ${handle} is not as publish left it (now suffix ${now.templateSuffix ?? '(default)'}, status ${now.status}); nothing rolled back`);
   }
-  await updateProduct(store, token, id, before);
+  await update(store, token, t.kind, id, before);
 }

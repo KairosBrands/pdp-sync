@@ -36,6 +36,7 @@ The first pull replaces those 88 staging files with live's and adds the 2 fonts.
 
 1. **Apps cannot write theme files through the Admin API without an exemption from Shopify.** `themeFilesUpsert` and `themeFilesDelete` answer ACCESS_DENIED for an app with `write_themes` unless Shopify approved an exemption for it. This is in Shopify's docs and holds on a developer's own store too. Reading theme files is not restricted the same way. The supported route that needs no exemption is Shopify CLI (`shopify theme push`) with a Theme Access password, which talks to the same Admin API. The app uses that. An exemption can be requested later if PDP Studio needs a pure server-side path; approval is not guaranteed and takes time.
 2. **Reign checkout was not seen on the pilot store.** With one item in the cart, `https://wellnessplanned.com/checkout` landed on Shopify's own checkout (`wellnessplanned.com/checkouts/cn/...`). The PDP loads no Reign or Phoenix script. SP-4676 connected Reign to `wellness-planned.com`, a different shop. Either Reign routes through the Upcart checkout button, or it is not connected here. The checkout test cannot be called a pass until Henry names the host it must land on.
+   Update 2 Dec: SP-4760 branded this store's checkout in Settings > Checkout, so it is Shopify's own checkout; Reign (SP-4676) is on `wellness-planned.com`. `stores/ripping.json` now has `checkoutHost: wellnessplanned.com`, and a pass needs Shopify's `/checkouts/` path on that host (a cart or product page on the same host fails). Henry to confirm.
 3. **Kaching has no API for adding a product to a deal.** Its developer docs cover showing the widget only (Liquid and React). On the pilot's live theme Kaching is not in the app embeds; only four older Revella templates name a Kaching block. So "flag the Kaching deal" can only mean: detect whether the PDP uses a Kaching block, check whether the widget shows on the live page, and report "add this product to deal X in the Kaching app" as a manual step.
 4. **The skills edit shared theme files today.** Of the 88 differing files, several are skill edits in staging: the shared product section, `layout/theme.liquid`, the header, the cart drawer, `assets/oc.js`, the settings schema, the English locale, and `index.json` / `product.json` (page-clone builds there and mirrors by default). The first pull reverts them, and the push rule would block them anyway. Section 8 lists what the skills must change.
 5. **Line endings.** Git on this machine has `core.autocrlf=true`. A plain clone compared with a CLI pull showed 513 of 520 files as different; with line endings normalised it is 88. The app must compare normalised content and work in a clone that does not convert line endings.
@@ -60,7 +61,7 @@ For the pilot, if the workflow is not set up in time, a person runs the one push
 | Credential | For | Who creates it |
 |---|---|---|
 | Theme Access password (`SHOPIFY_CLI_THEME_TOKEN`) | Reading and writing theme files through Shopify CLI. It covers every theme on the store; Shopify has no per-theme scope | Henry, in the Theme Access app on the store |
-| Connector app "PDP Sync" with `read_products`, `write_products`, `read_files`, `write_files`, no theme scopes | Assign the template, set the product Active; images in Files for PDP Studio | A new app (Sofi, 2 Dec), made in the Dev Dashboard opened from the store's own admin so client credentials work: `docs/CONNECTOR-APP.md` |
+| Connector app "PDP Sync" with `read_products`, `write_products`, `read_online_store_pages`, `write_online_store_pages`, `read_files`, `write_files`, no theme scopes | Assign the template, set the product Active or the page published; images in Files for PDP Studio | A new app (Sofi, 2 Dec), made in the Dev Dashboard opened from the store's own admin so client credentials work: `docs/CONNECTOR-APP.md` |
 | A way for the workflow to push to the staging repo's `main` | `pull` commits | Henry (repo or org setting) |
 
 ### State, kept in the theme repo under `.page-clone/`
@@ -81,9 +82,9 @@ Store facts (domains, theme ids, expected checkout host, paths that may never be
 | `pull [--dry-run]` | staging `main` | Rule below. Commits "Sync live into staging", never force-pushes |
 | `plan --template <file>` | nothing | Works out the PDP's files and says exactly what a push would do, or why it is blocked |
 | `push --template <file>` | live | Same checks, then uploads. Verifies live afterwards. Writes the push record and `owned.json` |
-| `publish --push <id> --product <handle>` | product | Template suffix, status Active, Kaching flag, checkout test |
+| `publish --push <id> --handle <handle>` | product or page | Template suffix, product Active or page published, Kaching flag, checkout test |
 | `checkout-test --url <url>` | nothing | Add to cart > cart > checkout in a real browser, then clears the cart |
-| `rollback --push <id>` | live, product | Product back to its earlier state, added files deleted, updated files restored |
+| `rollback --push <id>` | live, product or page | Product or page back to its earlier state, added files deleted, updated files restored |
 
 The files of a PDP are worked out from its template rather than declared by the skill: the template, the section files it names, the snippets those render and the assets they reference, limited to files that are new or owned. Anything else it needs must already be on live, unchanged. This keeps the skill change small (unique names, no shared edits) and removes a manifest the skill could get wrong. Ceiling: names built at runtime are not seen, so `--include <file>` adds a file by hand and `plan` lists staging-only files nothing references.
 
@@ -115,8 +116,8 @@ How it uploads: the PDP's files are copied into an empty temp folder and pushed 
 
 ### Publish, test, rollback
 
-- Publish: `productUpdate` with the template suffix and status ACTIVE, after recording the product's earlier suffix and status. If the product is not on the Online Store channel, report it. Kaching: flag as in 3.3.
-- Checkout test: on the live product URL, click the page's add to cart, open the cart, click checkout, read where it lands, compare with the store's expected host, clear the cart. It never types into or submits the checkout.
+- Publish: `productUpdate` with the template suffix and status ACTIVE (product template), or `pageUpdate` with the suffix and published (page template; the page must exist, made hidden in admin), after recording the earlier suffix and status. If the product is not on the Online Store channel, report it. Kaching: flag as in 3.3.
+- Checkout test: on the live URL, click the page's add to cart (a page without one, such as an advertorial: follow its own first link to a product first), open the cart, click checkout, read where it lands, compare with the store's expected host, clear the cart. It never types into or submits the checkout.
 - Rollback order: product back first (so no live product points at a template about to disappear), then delete the added files, then restore updated files from the staging commit of the previous push, then verify live equals the pre-push snapshot.
 - Added after review (2 Dec): rollback refuses while another live file still names a file it would delete (a later PDP that reused it); push refuses to add a file a live file already names; the push record is committed before the upload and records what landed with the hash it landed with; the product step is safe to run again.
 
@@ -142,15 +143,15 @@ How it uploads: the PDP's files are copied into an empty temp folder and pushed 
 
 ## 7. Open questions for Henry
 
-1. Checkout: which host must the test land on for wellnessplanned.com, and is Reign connected to this store at all? (3.2)
+1. Checkout: which host must the test land on for wellnessplanned.com, and is Reign connected to this store at all? (3.2) Answered from SP-4760 and SP-4676 on 2 Dec: Shopify's checkout on wellnessplanned.com. Confirm.
 2. Access: a Theme Access password for the sync app, and a custom app with `write_products`. Who creates them?
 3. First pull: it replaces 88 staging files with live's, including `index.json`, `product.json` and the shared product section. OK to run?
-4. Test PDP: which template and which product? Suggested: `product.knee-support`, files first and checked through `?view=knee-support`, then assigned to a product you name.
+4. Test PDP: which template and which product? `product.knee-support` and `product.knee-sleeve-daily` cannot go live: their blocks exist only in staging's edited `sections/oc-featured-product.liquid`, a shared section the pull reverts (rule 6). Suggested pilot: `page.knee-sleeve-reasons` (READY, 14 new files), checked through any live page with `?view=knee-sleeve-reasons`, then published to a hidden page `knee-sleeve-reasons` made in admin (none exists on live on 2 Dec).
 5. Kaching: is "flag" report-only, as in 3.3?
 6. Who approves live pushes? (The repo now lives at `KairosBrands/pdp-sync`, private, created 2 Dec.)
 7. Which theme-write connections in section 5 get removed, given the effect on page-clone's local checks?
 8. Should we request Shopify's theme-file exemption now for PDP Studio later?
-9. A product (or page) already assigned to a template suffix switches to that template the moment the push lands it, before publish and the checkout test. `plan` could refuse when an Active product has the suffix, through the connector app (`read_products`; pages would need `read_content`). Not built yet: the app does not exist.
+9. A product (or page) already assigned to a template suffix switches to that template the moment the push lands it, before publish and the checkout test. `plan` could refuse when an Active product or a published page has the suffix, through the connector app (`read_products`, `read_online_store_pages`). Not built yet: the app does not exist.
 
 ## 8. Still open for the skill changes
 
@@ -175,3 +176,8 @@ pdp-angle-builder:
 - Its hand-off ("Kyle pastes the JSON into live, sets the product Active") is replaced by `push` and `publish`.
 - It keeps the product in Draft until the template is live. `publish` now does that step, in that order.
 - Image names in Files are already per PDP (`<slug>-<slot>`). Keep that.
+
+Learned 2 Dec:
+
+- `page.knee-sleeve-reasons` links its 3 buttons to `/products/tredix?view=knee-sleeve-daily`, a template that is not on live. Live then shows tredix's default template (checked read-only on 2 Dec), so the buttons work but not as designed. An advertorial should link to a template that is already live, or its product PDP goes first.
+- A product PDP must not need blocks that only exist in an edited shared section (`oc-featured-product`): it needs its own product section.

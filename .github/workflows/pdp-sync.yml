@@ -22,7 +22,7 @@ on:
         required: true
         options: [status, pull, push, publish, rollback]
       template:
-        description: "push: templates/product.<slug>.json"
+        description: "push: templates/product.<slug>.json or templates/page.<slug>.json"
         required: false
       include:
         description: "push: extra files, space separated"
@@ -30,8 +30,8 @@ on:
       push_id:
         description: "publish, rollback: the push record id"
         required: false
-      product:
-        description: "publish: the product handle"
+      handle:
+        description: "publish: the product or page handle"
         required: false
 
 permissions:
@@ -116,11 +116,11 @@ jobs:
           TEMPLATE: ${{ inputs.template }}
           INCLUDE: ${{ inputs.include }}
           PUSH_ID: ${{ inputs.push_id }}
-          PRODUCT: ${{ inputs.product }}
+          HANDLE: ${{ inputs.handle }}
           AT: ${{ needs.plan.outputs.commit }}
         run: |
           case "$COMMAND" in
             push) node src/cli.ts push --store "$STORE" --at "$AT" --template "$TEMPLATE" $(for f in $INCLUDE; do printf -- '--include %s ' "$f"; done) ;;
-            publish) node src/cli.ts publish --store "$STORE" --at "$AT" --push "$PUSH_ID" --product "$PRODUCT" ;;
+            publish) node src/cli.ts publish --store "$STORE" --at "$AT" --push "$PUSH_ID" --handle "$HANDLE" ;;
             rollback) node src/cli.ts rollback --store "$STORE" --at "$AT" --push "$PUSH_ID" ;;
           esac
