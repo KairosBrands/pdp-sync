@@ -248,12 +248,16 @@ async function push(store: Store, template: string, include: string[], at?: stri
       verified: false,
       problems: ['upload started; not verified yet (the run stopped before it could check)'],
     };
+    // The bytes are read now, before the commit below rebases onto whatever staging gained since the checks, and must be
+    // exactly what was checked: nothing a later commit brought in can reach live.
+    const files = Object.fromEntries(paths.map((f) => [f, fs.readFileSync(path.join(p.dir, f))]));
+    const drift = Object.entries(files).filter(([f, bytes]) => hashFile(f, bytes) !== p.staging[f]).map(([f]) => f);
+    if (drift.length) throw new Error(`changed in the clone after the checks, nothing uploaded: ${drift.join(', ')}`);
     // Committed and pushed before the upload, with the adds owned by this push: if the run dies (a CI runner keeps nothing),
     // staging still holds a record that rollback accepts. If this commit fails, nothing is uploaded.
     writeRecord(p.dir, record);
     writeOwned(p.dir, { ...p.owned, ...Object.fromEntries(p.check.add.map((f) => [f, { push: record.id, date: at }])) });
     commitAndPush(p.dir, store, `pdp-sync push ${record.id}: started`);
-    const files = Object.fromEntries(paths.map((f) => [f, fs.readFileSync(path.join(p.dir, f))]));
     say(`uploading ${paths.length} file(s) to theme ${theme.id} (${theme.role})...`);
     let refused: string[];
     try {
