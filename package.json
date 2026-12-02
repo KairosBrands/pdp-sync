@@ -1,0 +1,21 @@
+{
+  "name": "pdp-sync",
+  "private": true,
+  "type": "module",
+  "description": "Moves new product pages from a Shopify staging theme to the live theme, and keeps staging in step with live.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "pdp-sync": "node src/cli.ts",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "playwright": "1.65.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^7.0.2"
+  }
+}

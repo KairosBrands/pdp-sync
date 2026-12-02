@@ -1,0 +1,23 @@
+{
+  "name": "Ripping (TREDIX)",
+  "store": "7cmn5d-cn.myshopify.com",
+  "domain": "wellnessplanned.com",
+  "liveThemeId": 169402269942,
+  "liveThemeName": "NVGD_Harron_2026-12-01",
+  "stagingThemeId": 169032614134,
+  "stagingRepo": "https://github.com/KairosBrands/Revella-base-theme.git",
+  "stagingBranch": "main",
+  "checkoutHost": null,
+  "protected": [
+    "sections/header.liquid",
+    "sections/footer.liquid",
+    "sections/header-group.json",
+    "sections/bio-footer-group.json",
+    "sections/oc-featured-product.liquid",
+    "sections/main-cart-items.liquid",
+    "sections/main-cart-footer.liquid",
+    "snippets/cart-drawer.liquid",
+    "snippets/meta-tags.liquid",
+    "assets/oc.js"
+  ]
+}
