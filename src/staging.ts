@@ -214,12 +214,18 @@ export function readRecord(dir: string, id: string): PushRecord {
   if (!/^[\w.-]+$/.test(id)) throw new Error(`bad push id ${id}`);
   const file = at(dir, 'pushes', `${id}.json`);
   if (!fs.existsSync(file)) throw new Error(`no push record ${id} in staging`);
+  // Each commit that wrote this record must be pdp-sync's, for this push (same ceiling as APP_COMMIT: a mistake, not forgery).
+  const mine = new RegExp(`^(pdp-sync (push|publish|rollback) ${id.replaceAll('.', '\\.')}([: ]|$)|pdp-sync fix:)`);
+  const foreign = git(dir, ['log', '--format=%h %s', '--', `${STATE}/pushes/${id}.json`]).split('\n').filter((l) => l && !mine.test(l.slice(l.indexOf(' ') + 1)));
+  if (foreign.length) throw new Error(`push record ${id} was written outside pdp-sync (${foreign.join('; ')}): refusing it`);
   const o = obj(readJson(file), id);
   const bad = (what: string): never => {
     throw new Error(`push record ${id}: bad ${what}`);
   };
   if (o.id !== id) bad('id');
   num(o.themeId, 'themeId');
+  if (typeof o.verified !== 'boolean') bad('verified');
+  if (o.themeRole !== 'live' && o.themeRole !== 'development') bad('themeRole');
   if (!/^templates\/(product|page)\.[\w-]+\.json$/.test(str(o.template, 'template'))) bad('template');
   if (!SHA.test(str(o.stagingCommit, 'stagingCommit'))) bad('stagingCommit');
   if (!Array.isArray(o.added) || !Array.isArray(o.updated)) bad('added/updated');

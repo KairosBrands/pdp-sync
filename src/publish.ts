@@ -1,7 +1,7 @@
 // The product step after a push: point the product at the new template and set it Active, through the Admin GraphQL API
 // with the store's connector app "PDP Sync" (docs/CONNECTOR-APP.md). The theme itself is never written here.
 import { checkoutTest } from './checkout.ts';
-import { commitAndPush, readRecord, showAt, syncClone, writeRecord, type ProductState, type PushRecord, type Store } from './staging.ts';
+import { commitAndPush, readOwned, readRecord, showAt, syncClone, writeRecord, type ProductState, type PushRecord, type Store } from './staging.ts';
 import { stripComment } from './rules.ts';
 
 // Latest stable on 2 Dec 2026 (shopify.dev/docs/api/usage/versioning). Revisit each quarter.
@@ -102,7 +102,11 @@ export async function publish(store: Store, pushId: string, handle: string, at?:
   const record = readRecord(dir, pushId);
   if (!record.verified) throw new Error(`${pushId} is not a verified push`);
   if (record.rolledBack) throw new Error(`${pushId} was rolled back`);
-  if (record.themeRole !== 'live') throw new Error(`${pushId} went to a ${record.themeRole} theme: a live product may only point at a template that is on live`);
+  if (record.themeRole !== 'live' || record.themeId !== store.liveThemeId) throw new Error(`${pushId} went to theme ${record.themeId} (${record.themeRole}), not live ${store.liveThemeId}: a live product may only point at a template that is on live`);
+  // The same bar rollback sets: the template is a builder file, and this push uploaded it.
+  if (!readOwned(dir)[record.template] || ![...record.added, ...record.updated].some((f) => f.path === record.template)) {
+    throw new Error(`${pushId} did not push ${record.template} as a builder file`);
+  }
   if (record.product) throw new Error(`${pushId} was already published to ${record.product.handle}; roll back first to publish elsewhere`);
   const m = /^templates\/product\.([\w-]+)\.json$/.exec(record.template);
   if (!m?.[1]) throw new Error(`${record.template} is not a product template`);
