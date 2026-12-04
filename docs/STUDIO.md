@@ -43,7 +43,8 @@ The API never writes to Shopify or to a repo itself. Every write is a GitHub Act
 - Environment **`pdp-build`**, deployment branches limited to `main`:
   - Secrets: `ANTHROPIC_API_KEY` (or `CLAUDE_CODE_OAUTH_TOKEN`), `BUILD_READ_TOKEN` (fine-grained, read-only: Contents on the staging repo and on `KairosBrands/brand-brain`), optional `CLAUDE_MCP_CONFIG` (MCP servers as JSON, e.g. Firecrawl; their tools are allowed by name).
   - Variables: `PDP_BUILD_MODEL` (optional), `PDP_BUILD_BUDGET_USD` (default 40, per build).
-- `pdp-sync-read` and `pdp-sync-live` as already set for `pdp-sync.yml`. The build's pull and land jobs use `pdp-sync-read`.
+- Environment **`pdp-sync-read`** (`pdp-sync.yml` plan job, the build's pull and land jobs), deployment branches limited to `main`: secrets `SHOPIFY_CLI_THEME_TOKEN` (Theme Access password) and `STAGING_REPO_TOKEN` (fine-grained, Contents read and write on the staging repo: pull and land commit there).
+- Environment **`pdp-sync-live`** (Publish, Turn on, Undo), deployment branches limited to `main`, **required reviewers** (the people who approve live writes): secrets `SHOPIFY_CLI_THEME_TOKEN`, `STAGING_REPO_TOKEN`, `PDP_SYNC_CLIENT_ID`, `PDP_SYNC_CLIENT_SECRET` (`docs/CONNECTOR-APP.md`).
 
 ### The Studio's GitHub token (`GITHUB_TOKEN`)
 
