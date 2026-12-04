@@ -143,6 +143,8 @@ How it uploads: the PDP's files are copied into an empty temp folder and pushed 
 
 Status, 2 Dec end of day: 1 and 3 done (3 on CLI 4.9.4), 2 done as dry runs only. The rest waits for Henry's answers (section 7) on 3 Dec.
 
+Status, 4 Dec: Henry OK'd copying live into staging (question 3). PDP Studio added on top (`docs/STUDIO.md`): Kyle's front end in `studio/`, Generate PDP through `pdp-build.yml` (Claude builds on a read-only checkout, `land` keeps only new files named for the page), Publish / Turn on / Undo through `pdp-sync.yml`. Not yet run for real: the first pull, the first build, the Worker deploy (Access, TEAM, token).
+
 Versions checked on 2 Dec (Context7, npm, GitHub): Admin API `2026-10` is the latest stable; Playwright `1.65.2`; `actions/checkout` and `actions/setup-node` `v7`; TypeScript `7.0.2`; Node 24 with `@types/node` 24. Shopify CLI is at `5.1.0`, and 5.x changed its `--json` output (`theme list` gives `{"themes": [...]}` with ids as strings; `theme push` gives `status` and `issues` with absolute paths, and exits non-zero when every file fails). The app reads both 4.x and 5.x output; the workflow stays on the rehearsed 4.9.4 until a development-theme rehearsal on 5.1.0 passes.
 
 ## 7. Open questions for Henry

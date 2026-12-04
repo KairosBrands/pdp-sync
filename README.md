@@ -22,6 +22,9 @@ node src/cli.ts publish       --store ripping --push <push id> --handle <product
 node src/cli.ts checkout-test --store ripping --url https://wellnessplanned.com/<products|pages>/<handle>
 node src/cli.ts rollback      --store ripping --push <push id> [--dry-run]
 node src/cli.ts access        --store ripping
+node src/cli.ts build-check   --store ripping --template <new template> --skeleton <id> --request '<form JSON>'
+node src/cli.ts build-prompt  --store ripping --template <new template> --skeleton <id> --request '<form JSON>' --brand-brain <dir> --out <dir>
+node src/cli.ts land          --store ripping --template <new template> --skeleton <id> --request '<form JSON>' --from <build folder> --run <run id>
 npm test && npm run check
 ```
 
@@ -33,10 +36,16 @@ npm test && npm run check
 - Writing to a live-role theme, and changing a product or page (`publish`, the first step of `rollback`), needs `PDP_SYNC_ALLOW_LIVE=1` set by a person for that one command. Named unpublished themes are refused; CLI development themes are allowed, for rehearsals.
 - `publish` and `access` need `PDP_SYNC_CLIENT_ID` and `PDP_SYNC_CLIENT_SECRET`: the store's connector app "PDP Sync" (products, pages and Files, no theme scopes), made from the store's own admin. Steps in `docs/CONNECTOR-APP.md`.
 
+## PDP Studio
+
+Kyle's Studio front end runs on top of this app: `studio/` (Cloudflare Worker + React page), `.github/workflows/pdp-build.yml` (Generate PDP: pull, Claude builds on a read-only staging checkout, `land` checks and commits), and `pdp-sync.yml` for Publish, Turn on, Undo and Bring live into staging. Set up, what is switched off, and limits: `docs/STUDIO.md`. `build-check`, `build-prompt` and `land` above are the build workflow's steps; people use the Studio.
+
 ## Files
 
 - `src/rules.ts`: the rules of `docs/PLAN.md` section 4 as pure functions (comparison, pull merge, push guard, PDP file discovery, proofs). Tests in `src/rules.test.ts`.
 - `src/shopify.ts`, `src/staging.ts`: Shopify CLI and git. `src/publish.ts`: Admin GraphQL product and page step. `src/checkout.ts`: Playwright checkout test. `src/cli.ts`: the commands.
+- `src/studio-form.ts`, `src/studio.ts`: the Studio's form and store checks (shared with the Worker), the build prompt and what a build may land. Tests in `src/studio.test.ts`.
+- `studio/`: PDP Studio. `docs/STUDIO.md`.
 - `docs/PLAN.md`: what exists, what the research changed, the design, open questions for Henry. `docs/REHEARSAL.md`: what was proven on a development theme.
 - `CLAUDE.md`: rules every agent working here follows.
 
