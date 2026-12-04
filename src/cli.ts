@@ -16,6 +16,7 @@ import {
 } from './staging.ts';
 import { appScopes, publish, restoreProduct, scopeProblems } from './publish.ts';
 import { checkoutTest } from './checkout.ts';
+import { buildCheck, land, prompt } from './studio.ts';
 
 const USAGE = `usage: node src/cli.ts <command> --store <name>
   status                                         live vs lock vs staging (read-only)
@@ -27,7 +28,11 @@ const USAGE = `usage: node src/cli.ts <command> --store <name>
   checkout-test --url <url>                      add to cart > cart > checkout in a browser, then clear the cart
   rollback --push <id> [--dry-run]               undo one push
   (push, publish and rollback take --at <commit>: refuse unless staging is still at the commit a reviewer saw)
-  access                                         the connector app's scopes: products, pages and Files, no themes (read-only)`;
+  access                                         the connector app's scopes: products, pages and Files, no themes (read-only)
+  PDP Studio builds (pdp-build.yml), --request is the form as JSON:
+  build-check --template <file> --skeleton <id> --request <json>          refuse a build before it starts (read-only)
+  build-prompt --template <file> --skeleton <id> --request <json> --brand-brain <dir> --out <dir>   print the prompt
+  land --template <file> --skeleton <id> --request <json> --from <dir> --run <id>   the build's new files into staging`;
 
 const say = (s = ''): void => console.log(s);
 const fail = (m: string): never => {
@@ -37,7 +42,8 @@ const list = (title: string, items: readonly string[], verbose = true): void => 
   say(`${title}: ${items.length}`);
   if (verbose) for (const i of items) say(`  ${i}`);
 };
-const who = (): string => process.env.GITHUB_ACTOR ?? os.userInfo().username;
+// PDP_SYNC_BY: the Studio user who asked for the run (the workflow's token belongs to whoever set it up).
+const who = (): string => (process.env.PDP_SYNC_BY || process.env.GITHUB_ACTOR || os.userInfo().username).slice(0, 200);
 const byFolder = (paths: readonly string[]): string =>
   Object.entries(Object.groupBy(paths, (p) => p.split('/')[0] ?? '')).map(([k, v]) => `${k} ${v?.length ?? 0}`).join(', ');
 
@@ -424,6 +430,12 @@ async function main(): Promise<number> {
       at: { type: 'string' },
       verbose: { type: 'boolean' },
       help: { type: 'boolean' },
+      skeleton: { type: 'string' },
+      request: { type: 'string' },
+      from: { type: 'string' },
+      run: { type: 'string' },
+      'brand-brain': { type: 'string' },
+      out: { type: 'string' },
     },
   });
   const [cmd] = positionals;
@@ -455,6 +467,13 @@ async function main(): Promise<number> {
       for (const p of problems) say(`PROBLEM: ${p}`);
       say(problems.length ? 'NOT READY' : 'READY: products, pages and Files, no theme access');
       return problems.length ? 1 : 0;
+    }
+    case 'build-check': buildCheck(store, need(o.template, 'template'), need(o.skeleton, 'skeleton'), need(o.request, 'request')); return 0;
+    case 'build-prompt': say(prompt(store, need(o.template, 'template'), need(o.skeleton, 'skeleton'), need(o.request, 'request'), need(o['brand-brain'], 'brand-brain'), need(o.out, 'out'))); return 0;
+    case 'land': {
+      const run = Number(need(o.run, 'run'));
+      if (!Number.isSafeInteger(run)) throw new Error('--run must be the workflow run id');
+      return land(store, need(o.template, 'template'), need(o.skeleton, 'skeleton'), need(o.request, 'request'), need(o.from, 'from'), run) ? 0 : 1;
     }
     default: throw new Error(`unknown command ${cmd}\n${USAGE}`);
   }

@@ -19,5 +19,31 @@
     "snippets/cart-drawer.liquid",
     "snippets/meta-tags.liquid",
     "assets/oc.js"
-  ]
+  ],
+  "studio": {
+    "brand": "TREDIX",
+    "checkout": "Shopify checkout on wellnessplanned.com",
+    "bundles": "None (no Kaching on this store)",
+    "products": [
+      "tredix"
+    ],
+    "previewPage": "contact",
+    "brandBrain": null,
+    "skeletons": [
+      {
+        "id": "main",
+        "name": "Main PDP",
+        "for": "A new market or angle on the store's own product page (TREDIX knee sleeve)",
+        "template": "templates/product.json",
+        "example": "https://wellnessplanned.com/products/tredix"
+      },
+      {
+        "id": "advertorial",
+        "name": "Advertorial",
+        "for": "Story / reasons page that sends readers to the PDP",
+        "template": "templates/page.knee-sleeve-reasons.json",
+        "example": "https://wellnessplanned.com/pages/contact?view=knee-sleeve-reasons&preview_theme_id=169032614134"
+      }
+    ]
+  }
 }

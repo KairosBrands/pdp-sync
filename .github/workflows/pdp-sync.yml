@@ -8,6 +8,8 @@
 #     password, so the read environment holds a write-capable one too; put reviewers on "pdp-sync-read" as well if that matters.
 #   STAGING_REPO_TOKEN: a token that may push to main of the store's theme repo (pull and the state commits need it).
 name: pdp-sync
+# PDP Studio reads runs by this title: <command> · <store> · <template or push id>.
+run-name: "${{ inputs.command }} · ${{ inputs.store }} · ${{ inputs.template || inputs.push_id || 'all' }}"
 
 on:
   workflow_dispatch:
@@ -33,6 +35,9 @@ on:
       handle:
         description: "publish: the product or page handle"
         required: false
+      requested_by:
+        description: "Who asked (PDP Studio fills this in; shown in the push record)"
+        required: false
 
 permissions:
   contents: read
@@ -40,6 +45,8 @@ permissions:
 concurrency:
   group: pdp-sync-${{ inputs.store }}
   cancel-in-progress: false
+  # Wait in line: by default a second waiting run would cancel the first (PDP Studio can start several).
+  queue: max
 
 jobs:
   plan:
@@ -74,6 +81,7 @@ jobs:
           TEMPLATE: ${{ inputs.template }}
           INCLUDE: ${{ inputs.include }}
           PUSH_ID: ${{ inputs.push_id }}
+          PDP_SYNC_BY: ${{ inputs.requested_by }}
         run: |
           case "$COMMAND" in
             pull) node src/cli.ts pull --store "$STORE" ;;
@@ -118,6 +126,7 @@ jobs:
           PUSH_ID: ${{ inputs.push_id }}
           HANDLE: ${{ inputs.handle }}
           AT: ${{ needs.plan.outputs.commit }}
+          PDP_SYNC_BY: ${{ inputs.requested_by }}
         run: |
           case "$COMMAND" in
             push) node src/cli.ts push --store "$STORE" --at "$AT" --template "$TEMPLATE" $(for f in $INCLUDE; do printf -- '--include %s ' "$f"; done) ;;

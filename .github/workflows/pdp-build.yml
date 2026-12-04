@@ -1,0 +1,220 @@
+# PDP Studio's "Generate PDP": Claude builds one new page in the store's staging theme repo. Nothing here writes to live.
+#
+#   1. pull   brings live into staging first (rule 4) and refuses a bad request before anything is spent.
+#   2. build  runs Claude Code with Kyle's pdp-angle-builder skill on a read-only checkout of staging. This job holds no
+#             store credential and no token that can push: whatever Claude writes stays on the runner until step 3 checks it.
+#   3. land   copies only the new files named for the page into staging (src/studio.ts checkLanding), commits them with
+#             the page's notes under .pdp-studio/, then runs `plan` so the run says whether the page can be published.
+#
+# Set up by the repo admin, not by this file (docs/STUDIO.md):
+#   Environment "pdp-sync-read" (already used by pdp-sync.yml): SHOPIFY_CLI_THEME_TOKEN, STAGING_REPO_TOKEN.
+#   Environment "pdp-build": ANTHROPIC_API_KEY (or CLAUDE_CODE_OAUTH_TOKEN), BUILD_READ_TOKEN (read-only on the staging
+#     repo and KairosBrands/brand-brain), optional CLAUDE_MCP_CONFIG (MCP servers as JSON, e.g. Firecrawl). Variables:
+#     PDP_BUILD_MODEL (optional), PDP_BUILD_BUDGET_USD (default 40).
+name: pdp-build
+# PDP Studio reads runs by this title: build · <store> · <template>.
+run-name: "build · ${{ inputs.store }} · ${{ inputs.template }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      store:
+        description: Store file under stores/, without .json
+        required: true
+        default: ripping
+      template:
+        description: "The new template: templates/product.<slug>.json or templates/page.<slug>.json"
+        required: true
+      skeleton:
+        description: "Skeleton id from stores/<store>.json (studio.skeletons)"
+        required: true
+      request:
+        description: 'The New PDP form as JSON: {"market","angle","who","point","offer","briefUrl","handle","by"}'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    environment: pdp-sync-read
+    timeout-minutes: 30
+    # Same line as pdp-sync.yml: staging's main is written by one run at a time.
+    concurrency:
+      group: pdp-sync-${{ inputs.store }}
+      cancel-in-progress: false
+      queue: max
+    outputs:
+      commit: ${{ steps.pull.outputs.commit }}
+      repo: ${{ steps.check.outputs.repo }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm install -g @shopify/cli@4.9.4 # rehearsed version
+      - name: Git identity and access to the staging repo
+        env:
+          STAGING_REPO_TOKEN: ${{ secrets.STAGING_REPO_TOKEN }}
+        run: |
+          git config --global user.name "pdp-sync"
+          git config --global user.email "pdp-sync@users.noreply.github.com"
+          git config --global url."https://x-access-token:${STAGING_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
+      - name: Check the request
+        id: check
+        env:
+          STORE: ${{ inputs.store }}
+          TEMPLATE: ${{ inputs.template }}
+          SKELETON: ${{ inputs.skeleton }}
+          REQUEST: ${{ inputs.request }}
+        run: node src/cli.ts build-check --store "$STORE" --template "$TEMPLATE" --skeleton "$SKELETON" --request "$REQUEST"
+      - name: 1. Bring live into staging
+        id: pull
+        env:
+          SHOPIFY_CLI_THEME_TOKEN: ${{ secrets.SHOPIFY_CLI_THEME_TOKEN }}
+          STORE: ${{ inputs.store }}
+        run: |
+          node src/cli.ts pull --store "$STORE"
+          echo "commit=$(git -C "work/$STORE/staging" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: pull
+    runs-on: ubuntu-latest
+    environment: pdp-build
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: app
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+        working-directory: app
+      - name: Staging, at the pulled commit (read-only)
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ needs.pull.outputs.repo }}
+          ref: ${{ needs.pull.outputs.commit }}
+          token: ${{ secrets.BUILD_READ_TOKEN }}
+          path: staging
+          persist-credentials: false
+      - name: Kyle's skill and playbook (text only)
+        uses: actions/checkout@v7
+        with:
+          repository: KairosBrands/brand-brain
+          token: ${{ secrets.BUILD_READ_TOKEN }}
+          path: brand-brain
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.md
+            /.claude/skills/pdp-angle-builder/
+            /playbook/**/*.md
+            /brands/
+            /tools/pdp-builder/foundation/**/*.md
+      - run: npm install -g @anthropic-ai/claude-code@2.1.336
+      - name: Write the prompt
+        env:
+          STORE: ${{ inputs.store }}
+          TEMPLATE: ${{ inputs.template }}
+          SKELETON: ${{ inputs.skeleton }}
+          REQUEST: ${{ inputs.request }}
+        run: |
+          mkdir -p out
+          node app/src/cli.ts build-prompt --store "$STORE" --template "$TEMPLATE" --skeleton "$SKELETON" --request "$REQUEST" --brand-brain ../brand-brain --out ../out > prompt.md
+          cat prompt.md
+      - name: 2. Research and write the page with Claude
+        working-directory: staging
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          MCP_CONFIG: ${{ secrets.CLAUDE_MCP_CONFIG }}
+          MODEL: ${{ vars.PDP_BUILD_MODEL }}
+          BUDGET: ${{ vars.PDP_BUILD_BUDGET_USD || '40' }}
+        run: |
+          [ -n "$ANTHROPIC_API_KEY" ] || unset ANTHROPIC_API_KEY
+          [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || unset CLAUDE_CODE_OAUTH_TOKEN
+          if [ -z "${ANTHROPIC_API_KEY:-}${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then echo "::error::pdp-build has no ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN secret"; exit 1; fi
+          tools="Read,Write,Edit,Glob,Grep,Bash,WebFetch,WebSearch,Agent,Skill,ToolSearch,TodoWrite"
+          args=(-p "$(cat ../prompt.md)" --add-dir ../brand-brain --add-dir ../out --permission-mode acceptEdits
+            --max-budget-usd "$BUDGET" --output-format stream-json --verbose)
+          if [ -n "$MODEL" ]; then args+=(--model "$MODEL"); fi
+          if [ -n "$MCP_CONFIG" ]; then
+            printf '%s' "$MCP_CONFIG" > ../mcp.json
+            args+=(--mcp-config ../mcp.json)
+            tools="$tools,$(jq -r '.mcpServers | keys | map("mcp__" + .) | join(",")' ../mcp.json)"
+          fi
+          args+=(--allowedTools "$tools")
+          # The log shows what Claude says; the full event stream is kept with the build's files.
+          claude "${args[@]}" | tee ../out/claude.jsonl | jq -rR 'fromjson? | select(.type == "assistant") | .message.content[]? | select(.type == "text") | .text'
+          rm -f ../mcp.json
+      - name: 3. Collect the new files
+        env:
+          BASE: ${{ needs.pull.outputs.commit }}
+        run: |
+          git -C staging add -A
+          git -C staging diff --cached --name-status --no-renames "$BASE" > out/changes.txt
+          cat out/changes.txt
+          awk -F'\t' '$1 != "D" { print $2 }' out/changes.txt | while IFS= read -r f; do
+            mkdir -p "out/files/$(dirname "$f")"
+            cp "staging/$f" "out/files/$f"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build
+          path: out
+          retention-days: 30
+
+  land:
+    needs: [pull, build]
+    runs-on: ubuntu-latest
+    environment: pdp-sync-read
+    timeout-minutes: 30
+    concurrency:
+      group: pdp-sync-${{ inputs.store }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm install -g @shopify/cli@4.9.4 # rehearsed version
+      - name: Git identity and access to the staging repo
+        env:
+          STAGING_REPO_TOKEN: ${{ secrets.STAGING_REPO_TOKEN }}
+        run: |
+          git config --global user.name "pdp-sync"
+          git config --global user.email "pdp-sync@users.noreply.github.com"
+          git config --global url."https://x-access-token:${STAGING_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
+      - uses: actions/download-artifact@v8
+        with:
+          name: build
+          path: out
+      - name: 4. Save the page to staging
+        env:
+          STORE: ${{ inputs.store }}
+          TEMPLATE: ${{ inputs.template }}
+          SKELETON: ${{ inputs.skeleton }}
+          REQUEST: ${{ inputs.request }}
+        run: node src/cli.ts land --store "$STORE" --template "$TEMPLATE" --skeleton "$SKELETON" --request "$REQUEST" --from out --run "$GITHUB_RUN_ID"
+      - name: 5. Check it can go live
+        env:
+          SHOPIFY_CLI_THEME_TOKEN: ${{ secrets.SHOPIFY_CLI_THEME_TOKEN }}
+          STORE: ${{ inputs.store }}
+          TEMPLATE: ${{ inputs.template }}
+        run: |
+          set +e
+          node src/cli.ts plan --store "$STORE" --template "$TEMPLATE" | tee plan.txt
+          code=${PIPESTATUS[0]}
+          { echo '### Can it go live?'; echo '```'; cat plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
