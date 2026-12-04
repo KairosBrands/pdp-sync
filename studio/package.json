@@ -1,0 +1,29 @@
+{
+  "name": "pdp-studio",
+  "private": true,
+  "type": "module",
+  "description": "PDP Studio: Kyle's PDP builder front end, wired to pdp-sync's build and publish workflows. Runs on Cloudflare Workers.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test \"worker/**/*.test.ts\"",
+    "check": "tsc -p tsconfig.app.json && tsc -p tsconfig.worker.json",
+    "deploy": "vite build && wrangler deploy"
+  },
+  "dependencies": {
+    "hono": "4.13.23",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "1.72.0",
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "wrangler": "4.171.0"
+  }
+}

@@ -1,0 +1,7 @@
+# Copy to .dev.vars for `npm run dev` (never commit .dev.vars).
+# A fine-grained GitHub token: Actions read/write on KairosBrands/pdp-sync, Contents read on each store's staging repo.
+GITHUB_TOKEN=
+# Who may use the Studio: [{"email":"...","name":"Kyle","role":"admin","stores":["ripping"]}, ...]. Admins see every store.
+TEAM=[]
+# Local runs only (localhost): who you are, since Cloudflare Access is not in front of `npm run dev`.
+DEV_USER=
