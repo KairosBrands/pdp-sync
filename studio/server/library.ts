@@ -1,5 +1,5 @@
-// The library and the run pages, worked out from what the Worker read: staging's files and pdp-sync's records (one
-// GraphQL read) and the two workflows' runs. Pure, so worker/library.test.ts covers it without GitHub.
+// The library and the run pages, worked out from what the API read: staging's files and pdp-sync's records (one
+// GraphQL read) and the two workflows' runs. Pure, so server/library.test.ts covers it without GitHub.
 import { parseStudio, type Studio } from '../../src/studio-form.ts';
 import { BUILD_STEPS, type Checkout, type Kind, type Library, type Row, type RunDetail, type RunInfo, type RunState, type RunWhat, type Status, type StepState } from '../shared/types.ts';
 

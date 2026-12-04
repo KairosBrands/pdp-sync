@@ -1,5 +1,6 @@
 // The PDP library: every page of the store, grouped by market, with where it stands and what an admin can do next.
 import { useState } from 'react';
+import Link from 'next/link';
 import { CircleCheckIcon, InfoIcon, PlusIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react';
 import type { Library, Me, Row, RunInfo, Started, StoreSummary } from '../shared/types.ts';
 import { ago, api, running, useLoad } from './api.ts';
@@ -61,10 +62,10 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
         }
       >
         <Button variant="make" asChild>
-          <a href="#/new">
+          <Link href="/new">
             <PlusIcon aria-hidden />
             New PDP
-          </a>
+          </Link>
         </Button>
       </PageHeader>
 
@@ -156,10 +157,10 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
             <p className="text-sm text-muted-foreground">Pick a skeleton, a market and an angle, and Claude builds the first one in staging.</p>
           </div>
           <Button variant="make" asChild>
-            <a href="#/new">
+            <Link href="/new">
               <PlusIcon aria-hidden />
               New PDP
-            </a>
+            </Link>
           </Button>
         </div>
       )}

@@ -98,7 +98,7 @@ export function TeamPage({ me }: { me: Me }) {
     <div className="space-y-8">
       <PageHeader
         title="Team"
-        description="Who can use the Studio and which stores they see. Admins see every store. Editing the team here is not connected yet: it is the TEAM secret of the Studio's Worker, and sign-in is the company Google account."
+        description="Who can use the Studio and which stores they see. Admins see every store. Editing the team here is not connected yet: it is the TEAM setting on Vercel, and sign-in is the company Google account."
       >
         <Soon label="Invite by email" why="Not connected yet" icon={<MailPlusIcon aria-hidden />} />
       </PageHeader>

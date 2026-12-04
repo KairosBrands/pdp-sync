@@ -1,4 +1,4 @@
-// What the Studio's API sends the page. The Worker builds these; the page only reads them.
+// What the Studio's API sends the page. The API (server/) builds these; the page only reads them.
 
 export type Role = 'admin' | 'member';
 export type Kind = 'product' | 'page';

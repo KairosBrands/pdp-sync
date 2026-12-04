@@ -1,4 +1,4 @@
-// Talking to the Studio's Worker (/api). Errors come back as { error } with a sentence a person can act on.
+// Talking to the Studio's API (/api, server/index.ts). Errors come back as { error } with a sentence a person can act on.
 import { useCallback, useEffect, useState } from 'react';
 import type { RunInfo } from '../shared/types.ts';
 
@@ -22,7 +22,6 @@ export async function api<T>(path: string, init: { body?: object; signal?: Abort
     });
   } catch (e) {
     if (init.signal?.aborted) throw e;
-    // Cloudflare Access answers an expired session with a redirect to its sign-in page, which fetch cannot follow.
     throw new ApiError(0, 'Lost the connection, or your sign-in expired. Reload the page.');
   }
   const data: unknown = await res.json().catch(() => null);

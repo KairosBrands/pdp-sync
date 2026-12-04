@@ -38,13 +38,13 @@ npm test && npm run check
 
 ## PDP Studio
 
-Kyle's Studio front end runs on top of this app: `studio/` (Cloudflare Worker + React page with shadcn/ui), `.github/workflows/pdp-build.yml` (Generate PDP: pull, Claude builds on a read-only staging checkout, `land` checks and commits), and `pdp-sync.yml` for Publish, Turn on, Undo and Bring live into staging. Set up, what is switched off, and limits: `docs/STUDIO.md`. `build-check`, `build-prompt` and `land` above are the build workflow's steps; people use the Studio.
+Kyle's Studio front end runs on top of this app: `studio/` (Next.js on Vercel: React pages with shadcn/ui, a Hono API, Google sign-in), `.github/workflows/pdp-build.yml` (Generate PDP: pull, Claude builds on a read-only staging checkout, `land` checks and commits), and `pdp-sync.yml` for Publish, Turn on, Undo and Bring live into staging. Set up, what is switched off, and limits: `docs/STUDIO.md`. `build-check`, `build-prompt` and `land` above are the build workflow's steps; people use the Studio.
 
 ## Files
 
 - `src/rules.ts`: the rules of `docs/PLAN.md` section 4 as pure functions (comparison, pull merge, push guard, PDP file discovery, proofs). Tests in `src/rules.test.ts`.
 - `src/shopify.ts`, `src/staging.ts`: Shopify CLI and git. `src/publish.ts`: Admin GraphQL product and page step. `src/checkout.ts`: Playwright checkout test. `src/cli.ts`: the commands.
-- `src/studio-form.ts`, `src/studio.ts`: the Studio's form and store checks (shared with the Worker), the build prompt and what a build may land. Tests in `src/studio.test.ts`.
+- `src/studio-form.ts`, `src/studio.ts`: the Studio's form and store checks (shared with the Studio's API), the build prompt and what a build may land. Tests in `src/studio.test.ts`.
 - `studio/`: PDP Studio. `docs/STUDIO.md`.
 - `docs/PLAN.md`: what exists, what the research changed, the design, open questions for Henry. `docs/REHEARSAL.md`: what was proven on a development theme.
 - `CLAUDE.md`: rules every agent working here follows.

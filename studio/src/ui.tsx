@@ -1,5 +1,6 @@
 // Pieces more than one page uses: page header, errors, links, the wizard's steps, a page's stage, skeleton summaries.
 import type { ReactNode } from 'react';
+import Link from 'next/link';
 import { CircleAlertIcon, ExternalLinkIcon } from 'lucide-react';
 import type { Row, RunInfo, SkeletonInfo } from '../shared/types.ts';
 import { running } from './api.ts';
@@ -127,9 +128,9 @@ export function Stage({ row: r }: { row: Row }) {
       {run && (
         <p className="text-xs">
           {r.status === 'building' ? (
-            <a className="font-semibold text-make underline-offset-4 hover:underline" href={`#/run/${run.id}`}>
+            <Link className="font-semibold text-make underline-offset-4 hover:underline" href={`/run/${run.id}`}>
               See progress
-            </a>
+            </Link>
           ) : (
             <ExtLink href={run.url}>
               {run.state === 'waiting' ? 'Approve it in GitHub' : running(run) ? 'Open in GitHub' : `Last ${RUN_WORD[run.what]} ${run.state === 'cancelled' ? 'was cancelled' : 'failed'}: see the run`}

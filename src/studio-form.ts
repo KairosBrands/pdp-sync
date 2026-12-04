@@ -1,5 +1,5 @@
-// PDP Studio form and store facts, checked the same way by the CLI (src/studio.ts) and the Studio Worker (studio/worker).
-// Pure: no node: imports, so the Worker bundles it as is.
+// PDP Studio form and store facts, checked the same way by the CLI (src/studio.ts) and the Studio's API (studio/server).
+// Pure: no node: imports, so the Studio bundles it as is.
 
 export type Kind = 'product' | 'page';
 export type Skeleton = { id: string; name: string; for: string; template: string; example: string };
@@ -41,7 +41,7 @@ export function templateParts(template: string): { kind: Kind; slug: string } | 
 
 export const kindOf = (template: string): Kind | null => (/^templates\/product(\.[\w-]+)?\.json$/.test(template) ? 'product' : /^templates\/page(\.[\w-]+)?\.json$/.test(template) ? 'page' : null);
 
-/** The `studio` part of stores/<store>.json, checked. `file` names it in errors. No disk or network: the Studio Worker uses it too. */
+/** The `studio` part of stores/<store>.json, checked. `file` names it in errors. No disk or network: the Studio's API uses it too. */
 export function parseStudio(raw: unknown, file: string): Studio {
   if (!isObj(raw)) throw new Error(`${file}: no "studio" part (PDP Studio's facts for this store)`);
   const list = (k: string): unknown[] => {

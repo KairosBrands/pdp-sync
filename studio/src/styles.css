@@ -1,10 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/inter";
-@import "@fontsource/poppins/500.css";
-@import "@fontsource/poppins/600.css";
-@import "@fontsource/poppins/700.css";
 
 /* PDP Studio, in the look of Kyle's mock (brand-brain tools/pdp-builder/mock-app.html): navy work chrome, white
    surface, one orange accent for "make it" (New PDP, Generate PDP, Publish); Poppins titles, Inter body; cards 14px,
@@ -12,8 +8,9 @@
    Dark mode follows the system setting (Tailwind's default `dark:` variant is the prefers-color-scheme query). */
 
 @theme inline {
-  --font-heading: "Poppins", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  /* next/font sets --font-poppins and --font-inter on <html> (src/app/layout.tsx). */
+  --font-heading: var(--font-poppins), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --color-make: var(--make);
   --color-make-foreground: var(--make-foreground);

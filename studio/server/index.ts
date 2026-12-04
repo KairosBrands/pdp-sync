@@ -5,10 +5,11 @@ import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { kindOf, parseRequest } from '../../src/studio-form.ts';
 import type { BuildInput, Library, Me, Member, RunDetail, RunInfo, SkeletonInfo, Started, StoreSummary } from '../shared/types.ts';
-import { identify, parseTeam, type Env } from './auth.ts';
+import { identify, type Env } from './auth.ts';
 import { dispatch, getJobs, getRun, GitHubError, listRuns, readFiles, readStaging } from './github.ts';
 import { buildLibrary, isActive, runOf, sectionsOf, slugFor, stepsOf, type StoreFacts } from './library.ts';
 import { STORES } from './stores.ts';
+import { parseTeam } from './team.ts';
 
 type App = { Bindings: Env; Variables: { me: Member } };
 type C = Context<App>;
@@ -35,6 +36,7 @@ app.use('*', async (c, next) => {
     const origin = c.req.header('Origin');
     if (!c.req.header('Content-Type')?.startsWith('application/json') || (origin && origin !== new URL(c.req.url).origin)) throw new HTTPException(403, { message: 'Refused: not sent by the Studio page.' });
   }
+  if (!c.env.GITHUB_TOKEN) throw new HTTPException(500, { message: 'The Studio has no GITHUB_TOKEN setting yet (docs/STUDIO.md).' });
   const email = await identify(c.req.raw, c.env);
   const me = parseTeam(c.env.TEAM).find((m) => m.email === email);
   if (!me) throw new HTTPException(403, { message: `${email} is not on the Studio team yet. Ask Kyle for access.` });

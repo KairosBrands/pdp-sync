@@ -1,5 +1,7 @@
 // New PDP: skeleton → market + angle → brief → Generate (pdp-build.yml) → the build's progress → the staging URL.
 import { useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowLeftIcon, CheckIcon, CopyIcon, ExternalLinkIcon, InfoIcon, Loader2Icon, SparklesIcon, UploadIcon } from 'lucide-react';
 import type { BuildInput, Library, RunDetail, SkeletonInfo, Started, StepState, StoreSummary } from '../shared/types.ts';
 import { api, running, useLoad } from './api.ts';
@@ -31,6 +33,7 @@ function Field({ id, label, hint, children, className }: { id: string; label: st
 }
 
 export function NewPdp({ store }: { store: StoreSummary }) {
+  const router = useRouter();
   const [step, setStep] = useState(1);
   const [d, setD] = useState<BuildInput>(EMPTY);
   const [preview, setPreview] = useState<SkeletonInfo | null>(null);
@@ -47,7 +50,7 @@ export function NewPdp({ store }: { store: StoreSummary }) {
     setError(null);
     try {
       const r = await api<Started>(`/stores/${store.key}/builds`, { body: { ...d, handle: d.handle.trim() } });
-      location.hash = r.run ? `#/run/${r.run.id}` : '#/library';
+      router.push(r.run ? `/run/${r.run.id}` : '/');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setSending(false);
@@ -333,7 +336,7 @@ export function RunPage({ id }: { id: number }) {
                     </a>
                   </Button>
                   <Button asChild variant="outline">
-                    <a href="#/library">See it in the library</a>
+                    <Link href="/">See it in the library</Link>
                   </Button>
                 </div>
               </>
@@ -397,7 +400,7 @@ export function RunPage({ id }: { id: number }) {
               </a>
             </Button>
             <Button asChild variant="ghost">
-              <a href="#/library">Back to the library</a>
+              <Link href="/">Back to the library</Link>
             </Button>
           </div>
         </CardFooter>
