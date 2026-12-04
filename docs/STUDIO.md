@@ -1,6 +1,6 @@
 # PDP Studio
 
-Kyle's PDP Studio front end (brand-brain `tools/pdp-builder/mock-app.html`), wired to pdp-sync. NAVESpace: SP-4766 (Studio), SP-4782 (sync app). The app is in `studio/`: a Cloudflare Worker (Hono API) that serves a React page.
+Kyle's PDP Studio front end (brand-brain `tools/pdp-builder/mock-app.html`), wired to pdp-sync. NAVESpace: SP-4766 (Studio), SP-4782 (sync app). The app is in `studio/`: a Cloudflare Worker (Hono API) that serves a React page (Vite, Tailwind CSS v4, shadcn/ui on Radix).
 
 ```
 Studio page ── /api ──> Worker ──> GitHub API
@@ -16,10 +16,10 @@ The Worker never writes to Shopify or to a repo itself. Every write is a GitHub 
 | --- | --- |
 | Sign in with Google | Cloudflare Access (company Google accounts) in front of the Worker; the Worker checks Access's signature itself. Sign out = `/cdn-cgi/access/logout`. |
 | PDP library by market | Real: one row per page (Studio notes, push records, the theme's alternate templates once live is copied into staging, builds in progress). |
-| Status | Building, Build failed, Ready to review, Publishing / Waiting for approval, On live theme, Live, Check needed. |
+| Status | Chips as in the mock: Draft / building, Build failed, Ready to review, Publishing / Waiting for approval, On live theme, Live, Check needed. |
 | URL | Staging preview (`?view=<suffix>&preview_theme_id=<staging>`), then the live theme URL, then the live product or page once turned on. |
 | Checkout | The add to cart → checkout test pdp-sync runs at Turn on (Firing / Broken / Unconfirmed). |
-| Ads running, "Sync now", 24h sync | Off: Meta ads are not connected. "Sync now" became "Bring live into staging" (admin). |
+| Ads running, "Sync now", 24h sync | Off: Meta ads are not connected, so the sync bar says "– ads running (not connected)" and the Ads running column shows a dimmed "–". "Sync now" became "Bring live into staging" (admin). |
 | New PDP wizard | Real: skeleton → market + angle (warns when a page like it exists) → brief → Generate (starts `pdp-build.yml`) → live progress → staging URL. |
 | Docs upload | Off (put links in the brief). |
 | "Your PDP is live" + email | "Ready to review": the build lands in staging only. No email; the page shows up in the library. |
@@ -75,7 +75,7 @@ Never set `DEV_USER` on the deployed Worker. It only works on localhost anyway.
 cd studio
 npm install
 cp .dev.vars.example .dev.vars   # GITHUB_TOKEN, TEAM, DEV_USER (your email, on TEAM)
-npm run dev                      # http://localhost:5173
+npm run dev                      # http://localhost:5173 (light or dark follows the system setting)
 npm test && npm run check && npm run build
 ```
 
@@ -93,5 +93,5 @@ Local runs talk to the real GitHub repos with your token: Generate and the admin
 ## Files
 
 - `studio/worker/index.ts`: the API routes. `auth.ts`: Access check and TEAM. `github.ts`: GitHub reads and workflow starts. `library.ts`: library rows, run steps, slugs, store files (pure, tested in `library.test.ts`). `stores.ts`: bundles `stores/*.json`.
-- `studio/src/`: the page (React). `styles.css` is Kyle's mock CSS as it is, plus what the real app adds.
+- `studio/src/`: the page (React), in the look of Kyle's mock. `App.tsx`: shell and navy sidebar. `Library.tsx`, `NewPdp.tsx` (wizard and run page), `Admin.tsx`. `ui.tsx`: page header, the step pills, the status chips, skeleton tiles. `components/ui/`: shadcn/ui components resized to the mock (44px buttons, 10px corners, 14px cards; add more with `npx shadcn add <name>`); `button.tsx` has an extra `make` variant, the orange used only for New PDP, Generate PDP, Publish and Copy URL. `styles.css`: the theme, the mock's colours (its orange and green one step deeper where text sits on them, for AA contrast), Poppins titles and Inter body (bundled, no font requests), light and dark.
 - `src/studio-form.ts`: the form and store checks the CLI and the Worker share. `src/studio.ts`: `build-check`, `build-prompt`, `land`. `.github/workflows/pdp-build.yml`: the build.

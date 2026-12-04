@@ -1,86 +1,146 @@
-/* Kyle's mock (brand-brain tools/pdp-builder/mock-app.html) as it is, then what the real app adds. */
-/* VOICE: shipped internal SaaS, plain and fast.
-   IDEA: a page factory: stores in, skeletons on the shelf, a market goes in, a live URL comes out.
-   PICTURE: the working app itself: sidebar, library grouped by market, the build wizard with live steps.
-   COLOUR and TYPE: navy work chrome, white surface, one orange accent for "make it"; Poppins titles, Inter body.
-   LAYOUT: sidebar + content; collapses to a top bar under 760px. */
-:root{color-scheme:light dark;--bg:light-dark(#f5f6fa,#0c1130);--card:light-dark(#fff,#141b44);--ink:light-dark(#151a38,#e8ebff);--mute:light-dark(#5d6486,#a2a9cf);--line:light-dark(#e0e3ee,#283169);--navy:#1d2875;--acc:#ea5a2e;--ok:#1b8a5a;--warn:#b7791f}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:Poppins,Inter,sans-serif;line-height:1.1;margin:0;text-wrap:balance}
-h1{font-size:clamp(26px,3vw,34px)}h2{font-size:20px}h3{font-size:16px}
-button,input,select,textarea{font:inherit}
-.btn{border:0;border-radius:10px;padding:11px 18px;min-height:44px;font-weight:600;cursor:pointer;background:var(--navy);color:#fff}
-.btn.acc{background:var(--acc)}.btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}.btn:disabled{opacity:.5}
-input,select,textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-size:16px}
-textarea{min-height:90px;resize:vertical}
-label{display:block;font-weight:600;font-size:14px;margin:12px 0 6px}
-:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100vh}
-aside{background:var(--navy);color:#dfe3ff;padding:20px 14px;display:flex;flex-direction:column;gap:4px}
-aside .logo{font-family:Poppins;font-weight:700;font-size:20px;color:#fff;margin:0 8px 16px}
-aside a{color:#c8cef8;text-decoration:none;padding:10px 12px;border-radius:10px;font-weight:500;min-height:44px;display:flex;align-items:center;gap:8px}
-aside a.on{background:rgba(255,255,255,.12);color:#fff}
-aside .who{margin-top:auto;font-size:14px;padding:10px 12px;border-top:1px solid rgba(255,255,255,.15)}
-aside .who button{background:none;border:0;color:#ffb39b;padding:0;cursor:pointer;font-weight:600}
-main{padding:28px clamp(16px,3vw,40px) 60px;max-width:1180px}
-.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:18px}
-.sub{color:var(--mute);margin:6px 0 0}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:12px}
-.tile{border:2px solid var(--line);border-radius:12px;padding:14px;background:var(--card);cursor:pointer;text-align:left;color:inherit}
-.tile.sel{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
-.tile small{display:block;color:var(--mute);font-size:13px;margin-top:4px}
-.thumb{height:110px;border-radius:8px;margin-bottom:10px;background:linear-gradient(160deg,#e9ecfb,#c9d0f2);position:relative;overflow:hidden}
-.thumb i{position:absolute;left:10%;right:10%;height:9px;border-radius:4px;background:rgba(29,40,117,.25)}
-.chip{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;background:color-mix(in srgb,var(--navy) 12%,transparent);margin:2px 4px 2px 0}
-.syncbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:10px;font-size:13px}.syncbar .btn{padding:4px 10px;font-size:12px}.syncbar .note{flex-basis:100%}.adsn{font-size:15px}.adsn.zero{opacity:.4}.fire{font-size:12px;font-weight:700;white-space:nowrap}.fire.ok{color:var(--ok)}.fire.bad{color:#c0392b}.fire.none{color:var(--warn)}
-.chip.live{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.chip.draft{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
-table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--mute);font-weight:600}
-td a{color:var(--acc);font-weight:600;overflow-wrap:anywhere}
-.mkt{margin:18px 0 6px;display:flex;align-items:center;gap:8px}
-.steps{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 16px}.steps span{font-size:13px;padding:6px 12px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}.steps span.on{background:var(--navy);color:#fff;border-color:var(--navy)}
-.prog li{list-style:none;padding:9px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:center}.prog{padding:0;margin:0}
-.dot{width:12px;height:12px;border-radius:50%;background:var(--line);flex:none}.dot.run{background:var(--acc);animation:p 1s infinite alternate}.dot.ok{background:var(--ok)}
-@keyframes p{to{opacity:.35}}@media(prefers-reduced-motion:reduce){.dot.run{animation:none}}
-.url{font-family:Poppins;font-size:clamp(18px,2.6vw,26px);word-break:break-all;color:var(--ok)}
-.note{font-size:13px;color:var(--mute)}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 16px}
-.login{min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--navy)}
-.login .card{max-width:420px;width:100%}
-.hide{display:none!important}
-.modal{position:fixed;inset:0;background:rgba(10,14,40,.55);display:grid;place-items:center;padding:16px;z-index:5}
-.pvb{margin-top:10px;font-size:14px;color:var(--acc);font-weight:600;background:none;border:0;padding:6px 0;cursor:pointer;min-height:32px}
-.drop{border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;color:var(--mute)}
-@media(max-width:760px){.app{grid-template-columns:minmax(0,1fr)}aside{flex-direction:row;flex-wrap:wrap;padding:10px}aside .logo{width:100%;margin:4px 8px}aside .who{margin:0;border:0;width:100%}.two{grid-template-columns:minmax(0,1fr)}
-table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{border:0;padding:3px 0}}
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
+@import "@fontsource/poppins/500.css";
+@import "@fontsource/poppins/600.css";
+@import "@fontsource/poppins/700.css";
 
-/* --- the real app: native dialogs, run states, disabled features, small buttons in tables --- */
-.chip.bad{background:color-mix(in srgb,#c0392b 16%,transparent);color:#c0392b}
-.chip.theme{background:color-mix(in srgb,var(--ink) 12%,transparent)}
-.dot.bad{background:#c0392b}.dot.skip{background:transparent;border:2px solid var(--line)}
-.btn.sm{padding:6px 12px;min-height:36px;font-size:13px}
-a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
-.btn[aria-disabled=true],.btn:disabled{cursor:not-allowed}
-dialog{border:0;padding:0;background:none;color:inherit;width:min(560px,calc(100% - 32px));max-width:none}
-dialog::backdrop{background:rgba(10,14,40,.55)}
-dialog .card{margin:0;max-height:85vh;overflow:auto}
-.err{color:#c0392b;font-weight:600;font-size:14px}
-.warn{color:var(--warn);font-size:13px}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.tile.pick{position:relative;cursor:default}.tile.pick label{display:block;margin:0;font-weight:400;font-size:inherit;cursor:pointer}
-.tile:has(input:checked){border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 22%,transparent)}
-.tile:has(input:focus-visible){outline:3px solid var(--acc);outline-offset:2px}
-.drop[aria-disabled=true],.tile[aria-disabled=true]{opacity:.6;cursor:not-allowed}
-.report{white-space:pre-wrap;font-size:14px;margin:8px 0 0;max-height:420px;overflow:auto}
-details summary{cursor:pointer;font-weight:600;font-size:14px;min-height:32px;display:flex;align-items:center}
-td .btn+.btn{margin-left:6px}
-.center{min-height:60vh;display:grid;place-items:center;text-align:center}
-.who a.out{color:#ffb39b;font-weight:600;text-decoration:none;padding:0;min-height:0;display:inline}
-.chip{white-space:nowrap}
-/* Kyle's stacked rows, also when the library card is narrow on a wide screen (sidebar + 7 columns). */
-.card:has(> table.stack){container-type:inline-size}
-@container (max-width:680px){.stack thead,.stack td.ads{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0}}
-@media(max-width:760px){.stack td.ads{display:none}}
+/* PDP Studio, in the look of Kyle's mock (brand-brain tools/pdp-builder/mock-app.html): navy work chrome, white
+   surface, one orange accent for "make it" (New PDP, Generate PDP, Publish); Poppins titles, Inter body; cards 14px,
+   buttons and fields 10px. The mock's orange and greens are one step deeper where text sits on them, for AA contrast.
+   Dark mode follows the system setting (Tailwind's default `dark:` variant is the prefers-color-scheme query). */
+
+@theme inline {
+  --font-heading: "Poppins", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --color-make: var(--make);
+  --color-make-foreground: var(--make-foreground);
+  --color-live: var(--live);
+  --color-warn: var(--warn);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  color-scheme: light;
+  --radius: 0.625rem;
+  --background: #f5f6fa;
+  --foreground: #151a38;
+  --card: #ffffff;
+  --card-foreground: #151a38;
+  --popover: #ffffff;
+  --popover-foreground: #151a38;
+  --primary: #1d2875;
+  --primary-foreground: #ffffff;
+  --secondary: #eceef6;
+  --secondary-foreground: #1d2875;
+  --muted: #eef0f6;
+  --muted-foreground: #5d6486;
+  --accent: #eef0f7;
+  --accent-foreground: #151a38;
+  --destructive: #c0392b;
+  --border: #e0e3ee;
+  --input: #d6dae7;
+  --ring: #ea5a2e;
+  /* Kyle's orange is #ea5a2e; buttons use it one step deeper so white text passes AA. */
+  --make: #c9471f;
+  --make-foreground: #ffffff;
+  --live: #11794f;
+  --warn: #8f5c0f;
+  --sidebar: #1d2875;
+  --sidebar-foreground: #c8cef8;
+  --sidebar-primary: #ffffff;
+  --sidebar-primary-foreground: #1d2875;
+  --sidebar-accent: rgb(255 255 255 / 0.12);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgb(255 255 255 / 0.15);
+  --sidebar-ring: #ffb39b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #0c1130;
+    --foreground: #e8ebff;
+    --card: #141b44;
+    --card-foreground: #e8ebff;
+    --popover: #18204f;
+    --popover-foreground: #e8ebff;
+    --primary: #34409f;
+    --primary-foreground: #ffffff;
+    --secondary: #1d2552;
+    --secondary-foreground: #e8ebff;
+    --muted: #182050;
+    --muted-foreground: #a2a9cf;
+    --accent: #1d2552;
+    --accent-foreground: #e8ebff;
+    --destructive: #f0766a;
+    --border: #283169;
+    --input: #323c7a;
+    --ring: #ea5a2e;
+    --make: #ea5a2e;
+    --make-foreground: #1a0a03;
+    --live: #4cc38a;
+    --warn: #e3a646;
+    --sidebar: #1d2875;
+    --sidebar-foreground: #c8cef8;
+    --sidebar-primary: #ffffff;
+    --sidebar-primary-foreground: #1d2875;
+    --sidebar-accent: rgb(255 255 255 / 0.12);
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: rgb(255 255 255 / 0.15);
+    --sidebar-ring: #ffb39b;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+  }
+  body {
+    @apply bg-background text-foreground;
+    overflow-x: clip;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading;
+    text-wrap: balance;
+  }
+}

@@ -1,14 +1,23 @@
 // The PDP library: every page of the store, grouped by market, with where it stands and what an admin can do next.
 import { useState } from 'react';
+import { CircleCheckIcon, InfoIcon, PlusIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react';
 import type { Library, Me, Row, RunInfo, Started, StoreSummary } from '../shared/types.ts';
 import { ago, api, running, useLoad } from './api.ts';
-import { Modal, Problem, StorePick } from './ui.tsx';
-
-const RUN_WORD: Record<RunInfo['what'], string> = { build: 'build', push: 'publish', publish: 'turn on', rollback: 'undo', pull: 'copy of live', status: 'status check' };
+import { ExtLink, PageHeader, Path, Problem, RUN_WORD, Stage } from './ui.tsx';
+import { cn } from '@/lib/utils';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 type Action = { kind: 'publish' | 'turn-on' | 'undo'; row: Row } | { kind: 'pull' };
 
-export function LibraryPage({ me, store, onStore }: { me: Me; store: StoreSummary; onStore: (key: string) => void }) {
+export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
   const [poll, setPoll] = useState(0);
   const lib = useLoad<Library>(`/stores/${store.key}/library`, poll);
   const [action, setAction] = useState<Action | null>(null);
@@ -21,109 +30,139 @@ export function LibraryPage({ me, store, onStore }: { me: Me; store: StoreSummar
   const rows = data?.rows ?? [];
   const markets = [...new Set(rows.map((r) => r.market))];
   const liveRows = rows.filter((r) => r.status === 'live');
+  const copying = running(data?.pull ?? null);
   return (
-    <>
-      <div className="top">
-        <div>
-          <h1>PDP library</h1>
-          <p className="sub">
-            {data ? `${rows.length} pages across ${markets.length} markets. Check here before making a new one.` : 'Reading the staging theme…'}
-          </p>
-          <div className="syncbar">
-            <span>
-              ⟳ {data?.liveCopiedAt ? `Live copied into staging ${ago(data.liveCopiedAt)}` : 'Live not copied into staging yet'}
-              {running(data?.pull ?? null) ? ' · copying again now' : ''}
-            </span>
-            <span title="Needs Meta ads connected: not built yet">
-              <b className="adsn zero">—</b> ads running
-            </span>
-            <span>
-              <b>
-                {liveRows.filter((r) => r.checkout === 'pass').length}/{liveRows.length}
-              </b>{' '}
-              live pages firing to checkout
-            </span>
-            {admin && (
-              <button type="button" className="btn" disabled={!data || running(data.pull)} onClick={() => setAction({ kind: 'pull' })}>
-                Bring live into staging
-              </button>
-            )}
-            <span className="note">
-              Ads running needs Meta ads connected (not built yet). Checkout is the add to cart → checkout test pdp-sync runs when a page is turned on.
-            </span>
-          </div>
-        </div>
-        <div className="row">
-          {me.stores.length > 1 && <StorePick stores={me.stores} value={store.key} onChange={onStore} />}
-          <a className="btn acc" href="#/new">
+    <div className="space-y-8">
+      <PageHeader
+        title="PDP library"
+        description={
+          <>
+            <p>{data ? `${rows.length} ${rows.length === 1 ? 'page' : 'pages'} across ${markets.length} ${markets.length === 1 ? 'market' : 'markets'}. Check here before making a new one.` : `Reading ${store.name}'s staging theme…`}</p>
+            {/* The mock's sync bar. */}
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[0.8125rem] text-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <RefreshCwIcon className={cn('size-3.5', copying && 'motion-safe:animate-spin')} aria-hidden />
+                {copying ? 'Copying live into staging now' : data?.liveCopiedAt ? `Live copied into staging ${ago(data.liveCopiedAt)}` : data ? 'Live not copied into staging yet' : '…'}
+              </span>
+              <span>
+                <b className="text-[0.9375rem] opacity-40">–</b> ads running <span className="text-muted-foreground">(not connected)</span>
+              </span>
+              <span>
+                <b className="text-[0.9375rem] tabular-nums">{data ? `${liveRows.filter((r) => r.checkout === 'pass').length}/${liveRows.length}` : '…'}</b> live pages firing to checkout
+              </span>
+              {admin && (
+                <Button size="xs" className="h-7 px-2.5" disabled={!data || copying} onClick={() => setAction({ kind: 'pull' })}>
+                  Bring live into staging
+                </Button>
+              )}
+              <span className="basis-full text-muted-foreground">Every build copies live into staging first. Checkout is an add to cart → checkout test, run at Turn on. Ads need Meta connected (not built yet).</span>
+            </div>
+          </>
+        }
+      >
+        <Button variant="make" asChild>
+          <a href="#/new">
+            <PlusIcon aria-hidden />
             New PDP
           </a>
-        </div>
-      </div>
+        </Button>
+      </PageHeader>
 
-      {startedRun && (
-        <div className="card" role="status" style={{ borderColor: 'var(--acc)' }}>
-          <b>Started.</b> The {RUN_WORD[startedRun.what]} runs in GitHub
-          {startedRun.what === 'pull' ? '' : '; a reviewer approves the live write there'}.{' '}
-          <a href={startedRun.url} target="_blank" rel="noopener">
-            Open the run
-          </a>
+      {(startedRun || lib.error || data?.problems.length || (data && !data.liveCopiedAt)) && (
+        <div className="space-y-3">
+          {startedRun && (
+            <Alert>
+              <CircleCheckIcon className="text-live" aria-hidden />
+              <AlertTitle>The {RUN_WORD[startedRun.what]} has started in GitHub.</AlertTitle>
+              <AlertDescription>
+                <p>
+                  {startedRun.what === 'pull' ? 'Nothing is written to live.' : 'A reviewer approves the live write there before anything changes for shoppers.'}{' '}
+                  <ExtLink href={startedRun.url}>Open the run</ExtLink>
+                </p>
+              </AlertDescription>
+            </Alert>
+          )}
+          <Problem text={lib.error} />
+          {data?.problems.length ? (
+            <Alert>
+              <TriangleAlertIcon className="text-warn" aria-hidden />
+              <AlertTitle>Some records could not be read</AlertTitle>
+              <AlertDescription>
+                <ul className="list-disc space-y-1 pl-4">
+                  {data.problems.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          {data && !data.liveCopiedAt && (
+            <Alert>
+              <InfoIcon aria-hidden />
+              <AlertTitle>Live has not been copied into staging yet</AlertTitle>
+              <AlertDescription>Until it is, the library lists only pages made in the Studio. The first build copies it; an admin can also use Bring live into staging.</AlertDescription>
+            </Alert>
+          )}
         </div>
       )}
-      <Problem text={lib.error} />
-      {data?.problems.length ? (
-        <div className="card">
-          <b>Some records could not be read</b>
-          {data.problems.map((p) => (
-            <p key={p} className="note">
-              {p}
-            </p>
-          ))}
-        </div>
-      ) : null}
-      {data && !data.liveCopiedAt && (
-        <div className="card">
-          <b>Live has not been copied into staging yet.</b>
-          <p className="note">
-            Until it is, the library lists only pages made in the Studio. The first build copies it; an admin can also use “Bring live into staging”.
-          </p>
-        </div>
-      )}
+
+      {!data && !lib.error && <Loading />}
 
       {markets.map((m) => {
         const inMarket = rows.filter((r) => r.market === m);
+        const id = `m-${m.replace(/\W+/g, '-')}`;
         return (
-          <section key={m} aria-labelledby={`m-${m}`}>
-            <div className="mkt">
-              <h2 id={`m-${m}`}>{m}</h2>
-              <span className="note">
+          <section key={m} aria-labelledby={id} className="space-y-3">
+            <div className="flex items-center gap-2">
+              <h2 id={id} className="text-xl font-semibold">
+                {m}
+              </h2>
+              <span className="text-[0.8125rem] text-muted-foreground tabular-nums">
                 {inMarket.length} {inMarket.length === 1 ? 'page' : 'pages'}
               </span>
             </div>
-            <div className="card" style={{ padding: '4px 14px' }}>
-              <table className="stack">
-                <thead>
-                  <tr>
-                    <th>Angle / page</th>
-                    <th>Type</th>
-                    <th>URL</th>
-                    <th>Status</th>
-                    <th>Ads running</th>
-                    <th>Checkout</th>
-                    {admin && <th>Next</th>}
-                  </tr>
-                </thead>
-                <tbody>
+            <div className="@container overflow-hidden rounded-xl border bg-card px-1.5">
+              <Table className="table-fixed">
+                <TableHeader className="@max-3xl:hidden">
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="w-[22%] pl-3">Angle / page</TableHead>
+                    <TableHead className="w-[6%]">Type</TableHead>
+                    <TableHead>URL</TableHead>
+                    <TableHead className="w-[14%]">Status</TableHead>
+                    <TableHead className="w-[8%]">Ads running</TableHead>
+                    <TableHead className="w-[15%]">Checkout</TableHead>
+                    {admin && (
+                      <TableHead className="w-[15%] pr-3">
+                        <span className="sr-only">Actions</span>
+                      </TableHead>
+                    )}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {inMarket.map((r) => (
                     <PageRow key={r.template} row={r} admin={admin} onAction={setAction} />
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           </section>
         );
       })}
-      {data && !rows.length && <div className="card">No pages yet for this store. Make the first one with New PDP.</div>}
+
+      {data && !rows.length && (
+        <div className="grid place-items-center gap-4 rounded-xl border border-dashed px-6 py-14 text-center">
+          <div className="space-y-1">
+            <p className="font-medium">No pages yet for {store.name}</p>
+            <p className="text-sm text-muted-foreground">Pick a skeleton, a market and an angle, and Claude builds the first one in staging.</p>
+          </div>
+          <Button variant="make" asChild>
+            <a href="#/new">
+              <PlusIcon aria-hidden />
+              New PDP
+            </a>
+          </Button>
+        </div>
+      )}
 
       {action && (
         <ActionDialog
@@ -137,110 +176,130 @@ export function LibraryPage({ me, store, onStore }: { me: Me; store: StoreSummar
           }}
         />
       )}
-    </>
+    </div>
   );
 }
+
+function Loading() {
+  return (
+    <div className="space-y-3" role="status" aria-label="Loading the library">
+      <Skeleton className="h-5 w-40" />
+      <div className="space-y-4 rounded-xl border bg-card p-5">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="grid grid-cols-[2fr_1fr_2fr] gap-6">
+            <Skeleton className="h-4" />
+            <Skeleton className="h-4" />
+            <Skeleton className="h-4" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// The mock's checkout marks: a filled dot only when the test passed.
+const CHECKOUT = {
+  pass: { mark: '●', word: 'Firing', tone: 'text-live' },
+  fail: { mark: '○', word: 'Broken', tone: 'text-destructive' },
+  unconfirmed: { mark: '○', word: 'Unconfirmed', tone: 'text-warn' },
+  none: { mark: '○', word: 'Not tested', tone: 'text-warn' },
+} as const;
+
+// Under 48rem of table width the row stacks: one column, the header row hidden.
+const cell = 'px-2 py-3 align-top whitespace-normal @max-3xl:px-3.5 @max-3xl:py-1';
 
 function PageRow({ row: r, admin, onAction }: { row: Row; admin: boolean; onAction: (a: Action) => void }) {
   const url = r.live ?? r.onLiveTheme ?? r.preview;
-  const where = r.live ? 'Live' : r.onLiveTheme ? 'On the live theme, not turned on' : r.preview ? 'Staging preview' : '';
-  const checkout = r.checkout === 'pass' ? { k: 'ok', t: '● Firing' } : r.checkout === 'fail' ? { k: 'bad', t: '● Broken' } : r.checkout === 'unconfirmed' ? { k: 'none', t: '○ Unconfirmed' } : { k: 'none', t: '○ Not tested' };
+  const where = r.live ? 'Live page' : r.onLiveTheme ? 'Live theme preview' : 'Staging preview';
+  // The page column already names the template, so the link shows where it opens and the path without ?view=.
+  const path = url?.replace(/^https:\/\/[^/]+/, '').replace(/\?.*$/, '');
+  const c = CHECKOUT[r.checkout ?? 'none'];
+  const type = r.kind === 'product' ? 'PDP' : 'Page';
+  const actions = admin && (r.status === 'ready' || ((r.status === 'on-live-theme' || r.status === 'live') && r.pushId));
   return (
-    <tr>
-      <td>
-        {r.angle}
-        <div className="note">
-          {[r.by, ago(r.at)].filter(Boolean).join(' · ')}
-          {r.source === 'theme' ? `${r.by || r.at ? ' · ' : ''}${r.suffix}` : ''}
-        </div>
-        {r.problems.map((p) => (
-          <div key={p} className="warn">
-            {p}
+    <TableRow className="hover:bg-transparent @max-3xl:grid @max-3xl:py-3">
+      <TableCell className={cn(cell, 'pl-3')}>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-medium">{r.angle}</span>
+            <span className="hidden text-xs text-muted-foreground @max-3xl:inline">{type}</span>
           </div>
-        ))}
-        {r.report && (
-          <details>
-            <summary>What Claude did</summary>
-            <p className="report">{r.report}</p>
-          </details>
-        )}
-      </td>
-      <td>{r.kind === 'product' ? 'PDP' : 'Page'}</td>
-      <td>
+          <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+            {r.by && <span>{r.by}</span>}
+            {r.at && <span>{ago(r.at)}</span>}
+            <Path className="text-xs">{r.suffix}</Path>
+          </p>
+          {r.problems.map((p) => (
+            <p key={p} className="text-xs text-warn">
+              {p}
+            </p>
+          ))}
+          {r.report && <Report text={r.report} />}
+        </div>
+      </TableCell>
+      <TableCell className={cn(cell, '@max-3xl:hidden')}>{type}</TableCell>
+      <TableCell className={cell}>
         {url ? (
-          <a href={url} target="_blank" rel="noopener">
-            {url.replace(/^https:\/\/[^/]+/, '').replace(/[?&]preview_theme_id=\d+/, '')}
-          </a>
+          <div className="space-y-1">
+            <ExtLink href={url} className="text-sm">
+              {where}
+            </ExtLink>
+            <Path className="block truncate text-xs">{path}</Path>
+          </div>
         ) : (
-          <span className="note">No URL yet</span>
+          <span className="text-sm text-muted-foreground">No URL yet</span>
         )}
-        {where && <div className="note">{where}</div>}
-      </td>
-      <td>
-        <StatusChip row={r} />
-      </td>
-      <td className="ads">
-        <b className="adsn zero" title="Meta ads not connected yet">
-          —
+      </TableCell>
+      <TableCell className={cell}>
+        <Stage row={r} />
+      </TableCell>
+      <TableCell className={cn(cell, '@max-3xl:hidden')}>
+        <b className="text-[0.9375rem] opacity-40" title="Meta ads are not connected yet">
+          –<span className="sr-only">not connected</span>
         </b>
-      </td>
-      <td>
-        <span className={`fire ${checkout.k}`} title={r.checkoutWhy}>
-          {checkout.t}
-        </span>
-        <div className="note">{r.checkout ? r.checkoutWhy : r.status === 'live' ? 'no test on record' : 'tested when turned on'}</div>
-      </td>
+      </TableCell>
+      <TableCell className={cell}>
+        <div className="space-y-0.5">
+          <p className={cn('text-xs font-bold whitespace-nowrap', c.tone)} title={r.checkoutWhy || undefined}>
+            <span aria-hidden>{c.mark} </span>
+            {c.word}
+          </p>
+          <p className="text-[0.8125rem] text-muted-foreground">{r.checkout ? r.checkoutWhy : r.status === 'live' ? 'No test on record' : 'Tested when turned on'}</p>
+        </div>
+      </TableCell>
       {admin && (
-        <td>
-          {r.status === 'ready' && (
-            <button type="button" className="btn acc sm" onClick={() => onAction({ kind: 'publish', row: r })}>
-              Publish
-            </button>
-          )}
-          {r.status === 'on-live-theme' && r.pushId && (
-            <button type="button" className="btn sm" onClick={() => onAction({ kind: 'turn-on', row: r })}>
-              Turn on
-            </button>
-          )}
-          {(r.status === 'on-live-theme' || r.status === 'live') && r.pushId && (
-            <button type="button" className="btn alt sm" onClick={() => onAction({ kind: 'undo', row: r })}>
-              Undo
-            </button>
-          )}
-        </td>
+        <TableCell className={cn(cell, 'pr-3', !actions && '@max-3xl:hidden')}>
+          <div className="flex flex-wrap justify-end gap-2 @max-3xl:justify-start @max-3xl:pt-2">
+            {r.status === 'ready' && (
+              <Button size="sm" variant="make" onClick={() => onAction({ kind: 'publish', row: r })}>
+                Publish
+              </Button>
+            )}
+            {r.status === 'on-live-theme' && r.pushId && (
+              <Button size="sm" onClick={() => onAction({ kind: 'turn-on', row: r })}>
+                Turn on
+              </Button>
+            )}
+            {(r.status === 'on-live-theme' || r.status === 'live') && r.pushId && (
+              <Button size="sm" variant="outline" onClick={() => onAction({ kind: 'undo', row: r })}>
+                Undo
+              </Button>
+            )}
+          </div>
+        </TableCell>
       )}
-    </tr>
+    </TableRow>
   );
 }
 
-function StatusChip({ row: r }: { row: Row }) {
-  const run = r.run;
-  const chip = (cls: string, text: string) => <span className={`chip ${cls}`}>{text}</span>;
-  const link = run && (
-    <div className="note">
-      {r.status === 'building' ? (
-        <a href={`#/run/${run.id}`}>See progress</a>
-      ) : (
-        <a href={run.url} target="_blank" rel="noopener">
-          {run.state === 'waiting' ? 'Approve it in GitHub' : running(run) ? 'Open in GitHub' : `Last ${RUN_WORD[run.what]} ${run.state === 'cancelled' ? 'was cancelled' : 'failed'}: see the run`}
-        </a>
-      )}
-    </div>
-  );
-  const label = {
-    building: chip('draft', 'Building'),
-    'build-failed': chip('bad', 'Build failed'),
-    ready: chip('draft', 'Ready to review'),
-    publishing: chip('draft', run?.state === 'waiting' ? 'Waiting for approval' : run?.what === 'publish' ? 'Turning on' : run?.what === 'rollback' ? 'Undoing' : 'Publishing'),
-    'on-live-theme': chip('theme', 'On live theme'),
-    live: chip('live', 'Live'),
-    'push-unverified': chip('bad', 'Check needed'),
-  }[r.status];
+export function Report({ text }: { text: string }) {
   return (
-    <>
-      {label}
-      {link}
-    </>
+    <Collapsible className="pt-1">
+      <CollapsibleTrigger className="text-xs font-semibold text-make underline-offset-4 hover:underline data-[state=open]:text-foreground">What Claude did</CollapsibleTrigger>
+      <CollapsibleContent>
+        <p className="mt-2 max-h-96 overflow-auto rounded-lg border bg-muted/40 p-3 text-[0.8125rem] leading-relaxed whitespace-pre-wrap">{text}</p>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -270,51 +329,60 @@ function ActionDialog({ action, store, onClose, onStarted }: { action: Action; s
     }
   };
   return (
-    <Modal title={COPY[action.kind].title} onClose={onClose}>
-      {row && <p className="note">{row.template}</p>}
-      {action.kind === 'publish' && (
-        <p>
-          pdp-sync copies this page and the new files it uses to the live theme ({store.liveThemeName}). Shoppers see nothing yet: turning it on is the next step. A reviewer approves the live write in GitHub first.
-        </p>
-      )}
-      {action.kind === 'turn-on' && (
-        <>
-          <p>
-            Points the {what} at this page and makes it visible, then tests add to cart → checkout. A reviewer approves it in GitHub first.
-          </p>
-          {what === 'product' ? (
-            <>
-              <label htmlFor="handle">Product</label>
-              <select id="handle" value={handle} onChange={(e) => setHandle(e.target.value)}>
-                {store.products.map((p) => (
-                  <option key={p}>{p}</option>
-                ))}
-              </select>
-            </>
-          ) : (
-            <>
-              <label htmlFor="handle">Page handle</label>
-              <input id="handle" value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="e.g. knee-pain-stairs" required pattern="[a-z0-9][a-z0-9\-]*" />
-              <p className="note">The page must already exist in Shopify admin (Online Store › Pages). Create it hidden first.</p>
-            </>
-          )}
-        </>
-      )}
-      {action.kind === 'undo' && <p>Takes this page's files off the live theme and puts the {what} back as it was before. A reviewer approves it in GitHub first.</p>}
-      {action.kind === 'pull' && (
-        <p>
-          Copies the live theme ({store.liveThemeName}) into the staging theme, so new pages start from what shoppers see. Pages that are only in staging stay. Nothing is written to live.
-        </p>
-      )}
-      <Problem text={error} />
-      <div className="row">
-        <button type="button" className="btn acc" disabled={sending || (action.kind === 'turn-on' && !handle.trim())} onClick={() => void send()}>
-          {sending ? 'Starting…' : COPY[action.kind].button}
-        </button>
-        <button type="button" className="btn alt" onClick={onClose}>
-          Cancel
-        </button>
-      </div>
-    </Modal>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <form
+          className="grid gap-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{COPY[action.kind].title}</DialogTitle>
+            <DialogDescription>
+              {action.kind === 'publish' && `pdp-sync copies this page and the new files it uses to the live theme (${store.liveThemeName}). Shoppers see nothing yet: turning it on is the next step. A reviewer approves the live write in GitHub first.`}
+              {action.kind === 'turn-on' && `Points the ${what} at this page and makes it visible, then tests add to cart → checkout. A reviewer approves it in GitHub first.`}
+              {action.kind === 'undo' && `Takes this page's files off the live theme and puts the ${what} back as it was before. A reviewer approves it in GitHub first.`}
+              {action.kind === 'pull' && `Copies the live theme (${store.liveThemeName}) into the staging theme, so new pages start from what shoppers see. Pages that are only in staging stay. Nothing is written to live.`}
+            </DialogDescription>
+          </DialogHeader>
+          {row && <Path className="rounded-md bg-muted px-2.5 py-1.5 text-xs">{row.template}</Path>}
+          {action.kind === 'turn-on' &&
+            (what === 'product' ? (
+              <div className="grid gap-2">
+                <Label htmlFor="handle">Product</Label>
+                <Select value={handle} onValueChange={setHandle}>
+                  <SelectTrigger id="handle" className="w-full">
+                    <SelectValue placeholder="Pick a product" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {store.products.map((p) => (
+                      <SelectItem key={p} value={p}>
+                        {p}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <div className="grid gap-2">
+                <Label htmlFor="handle">Page handle</Label>
+                <Input id="handle" value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="knee-pain-stairs" required pattern="[a-z0-9][a-z0-9\-]*" className="font-mono" />
+                <p className="text-xs text-muted-foreground">The page must already exist in Shopify admin (Online Store › Pages). Create it hidden first.</p>
+              </div>
+            ))}
+          <Problem text={error} />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" variant={action.kind === 'publish' ? 'make' : 'default'} disabled={sending || (action.kind === 'turn-on' && !handle.trim())}>
+              {sending ? 'Starting…' : COPY[action.kind].button}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

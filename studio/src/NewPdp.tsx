@@ -1,21 +1,45 @@
 // New PDP: skeleton → market + angle → brief → Generate (pdp-build.yml) → the build's progress → the staging URL.
-import { useState } from 'react';
-import type { BuildInput, Library, RunDetail, SkeletonInfo, Started, StoreSummary } from '../shared/types.ts';
+import { useState, type ReactNode } from 'react';
+import { ArrowLeftIcon, CheckIcon, CopyIcon, ExternalLinkIcon, InfoIcon, Loader2Icon, SparklesIcon, UploadIcon } from 'lucide-react';
+import type { BuildInput, Library, RunDetail, SkeletonInfo, Started, StepState, StoreSummary } from '../shared/types.ts';
 import { api, running, useLoad } from './api.ts';
-import { Problem, SkeletonPreview, sectionCount, Steps, StorePick, Thumb } from './ui.tsx';
+import { Report } from './Library.tsx';
+import { ExtLink, PageHeader, Path, Problem, SkeletonPreview, SkeletonSummary, Steps } from './ui.tsx';
+import { cn } from '@/lib/utils';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
 
-type Draft = Omit<BuildInput, 'skeleton'> & { skeleton: string };
-const EMPTY: Draft = { skeleton: '', market: '', angle: '', who: '', point: '', offer: '', briefUrl: '', handle: '' };
+const TILES = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-3';
+const EMPTY: BuildInput = { skeleton: '', market: '', angle: '', who: '', point: '', offer: '', briefUrl: '', handle: '' };
 
-export function NewPdp({ stores, store, onStore }: { stores: StoreSummary[]; store: StoreSummary; onStore: (key: string) => void }) {
+/** A label, its control and an optional hint under it. */
+function Field({ id, label, hint, children, className }: { id: string; label: string; hint?: string; children: ReactNode; className?: string }) {
+  return (
+    <div className={cn('grid content-start gap-2', className)}>
+      <Label htmlFor={id}>{label}</Label>
+      {children}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+export function NewPdp({ store }: { store: StoreSummary }) {
   const [step, setStep] = useState(1);
-  const [d, setD] = useState<Draft>(EMPTY);
+  const [d, setD] = useState<BuildInput>(EMPTY);
   const [preview, setPreview] = useState<SkeletonInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const skeletons = useLoad<SkeletonInfo[]>(`/stores/${store.key}/skeletons`);
   const lib = useLoad<Library>(`/stores/${store.key}/library`);
-  const set = (k: keyof Draft) => (e: { target: { value: string } }) => setD((x) => ({ ...x, [k]: e.target.value }));
+  const put = (k: keyof BuildInput, v: string): void => setD((x) => ({ ...x, [k]: v }));
+  const set = (k: keyof BuildInput) => (e: { target: { value: string } }) => put(k, e.target.value);
   const skeleton = skeletons.data?.find((s) => s.id === d.skeleton) ?? null;
 
   const generate = async (): Promise<void> => {
@@ -30,53 +54,66 @@ export function NewPdp({ stores, store, onStore }: { stores: StoreSummary[]; sto
     }
   };
 
+  const header = (
+    <div className="space-y-4">
+      <PageHeader title="New PDP" description={`Claude builds it in ${store.name}'s staging theme. Nothing reaches shoppers until an admin publishes it.`} />
+      <Steps on={step} />
+    </div>
+  );
+
   if (step === 1)
     return (
-      <>
-        <div className="top">
-          <div>
-            <h1>New PDP</h1>
-            <p className="sub">Pick the page structure to build on.</p>
+      <div className="space-y-8">
+        {header}
+        <section className="space-y-4" aria-labelledby="pick">
+          <div className="space-y-1">
+            <h2 id="pick" className="text-xl font-semibold">
+              Pick a skeleton
+            </h2>
+            <p className="text-sm text-muted-foreground">The page structure Claude writes into. Each one is a template in the staging theme.</p>
           </div>
-          {stores.length > 1 && (
-            <StorePick
-              stores={stores}
-              value={store.key}
-              onChange={(k) => {
-                setD(EMPTY);
-                onStore(k);
-              }}
-            />
-          )}
-        </div>
-        <Steps on={1} />
-        <Problem text={skeletons.error} />
-        {!skeletons.data && !skeletons.error && <p className="note">Reading the skeletons from staging…</p>}
-        <fieldset className="grid" style={{ border: 0, padding: 0, margin: 0 }}>
-          <legend className="sr">Skeleton</legend>
-          {skeletons.data?.map((s) => (
-            <div key={s.id} className="tile pick">
-              <label>
-                <input className="sr" type="radio" name="skeleton" value={s.id} checked={d.skeleton === s.id} onChange={set('skeleton')} />
-                <Thumb />
-                <h3>{s.name}</h3>
-                <small>
-                  {s.for} · {sectionCount(s)}
-                </small>
-              </label>
-              <button type="button" className="pvb" onClick={() => setPreview(s)}>
-                Preview
-              </button>
+          <Problem text={skeletons.error} />
+          {!skeletons.data && !skeletons.error && (
+            <div className={TILES}>
+              <Skeleton className="h-64 rounded-xl" />
+              <Skeleton className="h-64 rounded-xl" />
             </div>
-          ))}
-        </fieldset>
-        <div className="row">
-          <button type="button" className="btn" disabled={!d.skeleton} onClick={() => setStep(2)}>
-            Next
-          </button>
+          )}
+          {skeletons.data && (
+            <RadioGroup value={d.skeleton} onValueChange={(v) => put('skeleton', v)} aria-label="Skeleton" className={TILES}>
+              {skeletons.data.map((s) => (
+                // The mock's tile: the whole tile picks it, the picked one gets the orange border.
+                <div
+                  key={s.id}
+                  onClick={() => put('skeleton', s.id)}
+                  className="relative flex min-w-0 cursor-pointer flex-col gap-1 rounded-[12px] border-2 bg-card p-3.5 transition-[border-color,box-shadow] hover:border-ring/50 has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-data-[state=checked]:border-ring has-data-[state=checked]:ring-3 has-data-[state=checked]:ring-ring/22"
+                >
+                  <RadioGroupItem value={s.id} aria-labelledby={`sk-${s.id}`} className="sr-only" />
+                  <SkeletonSummary skeleton={s} nameId={`sk-${s.id}`} />
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="h-8 self-start px-0 text-sm text-make"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPreview(s);
+                    }}
+                  >
+                    Preview
+                  </Button>
+                </div>
+              ))}
+            </RadioGroup>
+          )}
+        </section>
+        <div className="flex justify-end border-t pt-6">
+          <Button disabled={!d.skeleton} onClick={() => setStep(2)}>
+            Continue
+          </Button>
         </div>
         {preview && <SkeletonPreview skeleton={preview} onClose={() => setPreview(null)} />}
-      </>
+      </div>
     );
 
   if (step === 2) {
@@ -85,119 +122,147 @@ export function NewPdp({ stores, store, onStore }: { stores: StoreSummary[]; sto
     const hit = m ? lib.data?.rows.find((r) => r.market.toLowerCase() === m && (!first || r.angle.toLowerCase().includes(first))) : undefined;
     const hitUrl = hit && (hit.live ?? hit.onLiveTheme ?? hit.preview);
     return (
-      <>
-        <h1>New PDP</h1>
-        <Steps on={2} />
-        <form
-          className="card"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setStep(3);
-          }}
-        >
-          <div className="two">
-            <div>
-              <label htmlFor="mk">Market</label>
-              <input id="mk" list="mks" value={d.market} onChange={set('market')} placeholder="e.g. Knee pain, Runners, Arthritis" required maxLength={80} />
-              <datalist id="mks">
-                {[...new Set(lib.data?.rows.filter((r) => r.source === 'studio').map((r) => r.market))].map((x) => (
-                  <option key={x} value={x} />
-                ))}
-              </datalist>
-            </div>
-            <div>
-              <label htmlFor="an">Angle / avatar</label>
-              <input id="an" value={d.angle} onChange={set('angle')} placeholder="e.g. stairs at 60, back to running" maxLength={120} />
-            </div>
-          </div>
-          <div aria-live="polite">
-            {hit && (
-              <div className="card" style={{ marginTop: 14, borderColor: 'var(--acc)' }}>
-                <b>A page like this exists:</b> {hit.angle}
-                {hitUrl && (
-                  <>
-                    {' · '}
-                    <a href={hitUrl} target="_blank" rel="noopener">
-                      open
-                    </a>
-                  </>
+      <div className="space-y-8">
+        {header}
+        <Card className="max-w-3xl">
+          <form
+            className="contents"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setStep(3);
+            }}
+          >
+            <CardHeader>
+              <CardTitle className="font-semibold">Market and angle</CardTitle>
+              <CardDescription>The market groups pages in the library. The angle is the person and moment this page speaks to.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-5 sm:grid-cols-2">
+              <Field id="mk" label="Market" hint="Pick one the library already has, or type a new one.">
+                <Input id="mk" list="mks" value={d.market} onChange={set('market')} placeholder="Knee pain" required maxLength={80} autoFocus />
+                <datalist id="mks">
+                  {[...new Set(lib.data?.rows.map((r) => r.market))].map((x) => (
+                    <option key={x} value={x} />
+                  ))}
+                </datalist>
+              </Field>
+              <Field id="an" label="Angle or avatar" hint="Optional. Leave it empty for the market's main page.">
+                <Input id="an" value={d.angle} onChange={set('angle')} placeholder="Stairs at 60" maxLength={120} />
+              </Field>
+              <div aria-live="polite" className="sm:col-span-2 empty:hidden">
+                {hit && (
+                  <Alert>
+                    <InfoIcon aria-hidden />
+                    <AlertTitle>A page like this exists: {hit.angle}</AlertTitle>
+                    <AlertDescription>
+                      <p>
+                        Use it, or continue to make a new angle. {hitUrl && <ExtLink href={hitUrl}>Open it</ExtLink>}
+                      </p>
+                    </AlertDescription>
+                  </Alert>
                 )}
-                <p className="note">Use it, or continue to make a new angle.</p>
               </div>
-            )}
-          </div>
-          <div className="row">
-            <button type="button" className="btn alt" onClick={() => setStep(1)}>
-              Back
-            </button>
-            <button className="btn">Next</button>
-          </div>
-        </form>
-      </>
+            </CardContent>
+            <CardFooter className="justify-between border-t">
+              <Button type="button" variant="ghost" onClick={() => setStep(1)}>
+                <ArrowLeftIcon aria-hidden />
+                Back
+              </Button>
+              <Button type="submit">Continue</Button>
+            </CardFooter>
+          </form>
+        </Card>
+      </div>
     );
   }
 
   return (
-    <>
-      <h1>New PDP</h1>
-      <Steps on={3} />
-      <form
-        className="card"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void generate();
-        }}
-      >
-        <p className="sub" style={{ marginTop: 0 }}>
-          Tell Claude what you know. It researches the rest.
-        </p>
-        <label htmlFor="q1">Who is this for, and what moment are they in?</label>
-        <textarea id="q1" value={d.who} onChange={set('who')} maxLength={2000} placeholder="Women 55-70 whose knees ache on the stairs; already tried a cheap sleeve that slid down." />
-        <label htmlFor="q2">Critical points / the big selling point</label>
-        <textarea id="q2" value={d.point} onChange={set('point')} maxLength={2000} placeholder="Stays put all day without pinching. Must be front and center." />
-        <div className="two">
-          <div>
-            <label htmlFor="q3">Product + offer</label>
-            <input id="q3" value={d.offer} onChange={set('offer')} maxLength={300} placeholder={`${store.brand}, main offer`} />
-          </div>
-          <div>
-            <label htmlFor="q4">Notion brief or ad link (optional)</label>
-            <input id="q4" type="url" value={d.briefUrl} onChange={set('briefUrl')} maxLength={500} placeholder="https://" pattern="https://.*" />
-          </div>
-        </div>
-        {skeleton?.kind === 'product' ? (
-          <>
-            <label htmlFor="q5">Product it will be shown on</label>
-            <select id="q5" value={d.handle || store.products[0]} onChange={set('handle')}>
-              {store.products.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
-          </>
-        ) : (
-          <>
-            <label htmlFor="q5">Page handle (optional)</label>
-            <input id="q5" value={d.handle} onChange={set('handle')} maxLength={100} pattern="[a-z0-9][a-z0-9\-]*" placeholder="e.g. knee-pain-stairs" />
-          </>
-        )}
-        <label id="docs">Docs (research, reviews, briefs)</label>
-        <div className="drop" aria-labelledby="docs" aria-disabled="true">
-          Uploading docs is not connected yet. Put the links in the brief above.
-        </div>
-        <Problem text={error} />
-        <div className="row">
-          <button type="button" className="btn alt" onClick={() => setStep(2)}>
-            Back
-          </button>
-          <button className="btn acc" disabled={sending}>
-            {sending ? 'Starting…' : 'Generate PDP'}
-          </button>
-        </div>
-        <p className="note">Claude builds it in the staging theme; nothing reaches shoppers until an admin publishes it.</p>
-      </form>
-    </>
+    <div className="space-y-8">
+      {header}
+      <Card className="max-w-3xl">
+        <form
+          className="contents"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void generate();
+          }}
+        >
+          <CardHeader>
+            <CardTitle className="font-semibold">Brief</CardTitle>
+            <CardDescription>
+              Tell Claude what you know about {d.market || 'the market'}
+              {d.angle ? `, ${d.angle}` : ''}. It researches the rest.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-5 sm:grid-cols-2">
+            <Field id="q1" label="Who is this for, and what moment are they in?" className="sm:col-span-2">
+              <Textarea id="q1" value={d.who} onChange={set('who')} maxLength={2000} rows={3} placeholder="Women 55-70 whose knees ache on the stairs; already tried a cheap sleeve that slid down." />
+            </Field>
+            <Field id="q2" label="The big selling point, and anything the page must say" className="sm:col-span-2">
+              <Textarea id="q2" value={d.point} onChange={set('point')} maxLength={2000} rows={3} placeholder="Stays put all day without pinching. Must be front and center." />
+            </Field>
+            <Field id="q3" label="Product and offer">
+              <Input id="q3" value={d.offer} onChange={set('offer')} maxLength={300} placeholder={`${store.brand}, main offer`} />
+            </Field>
+            <Field id="q4" label="Notion brief or ad link" hint="Optional. https links only.">
+              <Input id="q4" type="url" value={d.briefUrl} onChange={set('briefUrl')} maxLength={500} placeholder="https://" pattern="https://.*" />
+            </Field>
+            {skeleton?.kind === 'product' ? (
+              <Field id="q5" label="Product it will be shown on">
+                <Select value={d.handle || store.products[0] || ''} onValueChange={(v) => put('handle', v)}>
+                  <SelectTrigger id="q5" className="w-full font-mono">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {store.products.map((p) => (
+                      <SelectItem key={p} value={p} className="font-mono">
+                        {p}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            ) : (
+              <Field id="q5" label="Page handle" hint="Optional: the Shopify page it will be turned on for.">
+                <Input id="q5" value={d.handle} onChange={set('handle')} maxLength={100} pattern="[a-z0-9][a-z0-9\-]*" placeholder="knee-pain-stairs" className="font-mono" />
+              </Field>
+            )}
+            <div className="grid gap-2 sm:col-span-2">
+              <span className="text-sm leading-none font-medium" id="docs">
+                Docs: research, reviews, briefs
+              </span>
+              <div aria-labelledby="docs" aria-disabled="true" className="flex items-center justify-center gap-3 rounded-xl border-2 border-dashed px-4 py-4 text-sm text-muted-foreground">
+                <UploadIcon className="size-4 shrink-0" aria-hidden />
+                Uploading docs is not connected yet. Put the links in the brief above.
+              </div>
+            </div>
+            <div className="sm:col-span-2 empty:hidden">
+              <Problem text={error} />
+            </div>
+          </CardContent>
+          <CardFooter className="flex-wrap justify-between gap-3 border-t">
+            <Button type="button" variant="ghost" onClick={() => setStep(2)}>
+              <ArrowLeftIcon aria-hidden />
+              Back
+            </Button>
+            <Button type="submit" variant="make" disabled={sending}>
+              {sending ? <Loader2Icon className="animate-spin" aria-hidden /> : <SparklesIcon aria-hidden />}
+              {sending ? 'Starting…' : 'Generate PDP'}
+            </Button>
+          </CardFooter>
+        </form>
+      </Card>
+    </div>
   );
 }
+
+// The mock's progress dots: green when done, orange pulsing while running.
+const STEP_DOT: Record<StepState, { dot: string; word: string }> = {
+  done: { dot: 'bg-live', word: 'Done' },
+  running: { dot: 'bg-make motion-safe:animate-pulse', word: 'Running…' },
+  failed: { dot: 'bg-destructive', word: 'Stopped here' },
+  skipped: { dot: 'bg-border', word: 'Skipped' },
+  pending: { dot: 'bg-border', word: '' },
+};
 
 /** A run's progress: the build's five steps, then the staging URL when it is done. */
 export function RunPage({ id }: { id: number }) {
@@ -211,100 +276,132 @@ export function RunPage({ id }: { id: number }) {
   const [copied, setCopied] = useState('');
   const savedStep = r?.steps.find((s) => s.name === 'Save the page to staging');
 
-  if (run.error && !r)
+  if (!r)
     return (
-      <>
-        <h1>Building your PDP</h1>
-        <Problem text={run.error} />
-      </>
+      <div className="space-y-8">
+        <PageHeader title="Building your PDP" />
+        {run.error ? (
+          <Problem text={run.error} />
+        ) : (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+            <Loader2Icon className="size-4 animate-spin" aria-hidden />
+            Reading the run…
+          </p>
+        )}
+      </div>
     );
-  if (!r) return <p className="note">Reading the run…</p>;
+
   if (done && r.what === 'build') {
     const url = row?.preview ?? null;
     return (
-      <>
-        <h1>Ready to review</h1>
-        <Steps on={5} />
-        <div className="card">
-          <p className="note">In the staging theme, not live. An admin publishes it from the library; a reviewer approves the live write in GitHub.</p>
-          {url ? (
-            <a className="url" href={url} target="_blank" rel="noopener">
-              {url}
-            </a>
-          ) : (
-            <p className="note">{lib.error ?? 'Finding the page in staging…'}</p>
-          )}
-          <div className="row">
-            {url && (
-              <button
-                type="button"
-                className="btn acc"
-                onClick={() =>
-                  navigator.clipboard.writeText(url).then(
-                    () => setCopied('Copied.'),
-                    () => setCopied('Select the URL to copy it.'),
-                  )
-                }
-              >
-                Copy URL
-              </button>
-            )}
-            <a className="btn alt" href="#/library">
-              See it in the library
-            </a>
-          </div>
-          <p className="note" role="status">
-            {copied}
-          </p>
-          {row?.report && (
-            <details>
-              <summary>What Claude did</summary>
-              <p className="report">{row.report}</p>
-            </details>
-          )}
+      <div className="space-y-8">
+        <div className="space-y-4">
+          <PageHeader title="Ready to review" description="In the staging theme, not live. An admin publishes it from the library; a reviewer approves the live write in GitHub." />
+          <Steps on={5} />
         </div>
-      </>
+        <Card className="max-w-3xl">
+          <CardHeader>
+            <CardTitle className="font-semibold">Staging preview</CardTitle>
+            <CardDescription>
+              <Path className="text-xs">{r.target}</Path>
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {url ? (
+              <>
+                <a href={url} target="_blank" rel="noopener" className="block font-heading text-[clamp(1.125rem,2.6vw,1.625rem)] leading-snug break-all text-live underline-offset-4 hover:underline">
+                  {url.replace(/^https:\/\//, '')}
+                </a>
+                <div className="flex flex-wrap gap-2.5">
+                  <Button
+                    type="button"
+                    variant="make"
+                    onClick={() =>
+                      navigator.clipboard.writeText(url).then(
+                        () => setCopied('Copied.'),
+                        () => setCopied('Select the URL to copy it.'),
+                      )
+                    }
+                  >
+                    {copied === 'Copied.' ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
+                    Copy URL
+                  </Button>
+                  <Button asChild variant="outline">
+                    <a href={url} target="_blank" rel="noopener">
+                      Open
+                      <ExternalLinkIcon aria-hidden />
+                    </a>
+                  </Button>
+                  <Button asChild variant="outline">
+                    <a href="#/library">See it in the library</a>
+                  </Button>
+                </div>
+              </>
+            ) : lib.error ? (
+              <Problem text={lib.error} />
+            ) : (
+              <p className="text-sm text-muted-foreground">Finding the page in staging…</p>
+            )}
+            <p className="text-xs text-muted-foreground empty:hidden" role="status">
+              {copied}
+            </p>
+            {row?.report && <Report text={row.report} />}
+          </CardContent>
+        </Card>
+      </div>
     );
   }
+
   const stopped = r.state === 'failed' || r.state === 'cancelled';
   return (
-    <>
-      <h1>{stopped ? 'The build stopped' : r.what === 'build' ? 'Building your PDP' : 'Running in GitHub'}</h1>
-      {r.what === 'build' && <Steps on={4} />}
-      <div className="card">
-        <p className="note">{r.target}</p>
-        <ul className="prog">
-          {r.steps.map((s) => (
-            <li key={s.name}>
-              <span className={`dot ${s.state === 'done' ? 'ok' : s.state === 'running' ? 'run' : s.state === 'failed' ? 'bad' : s.state === 'skipped' ? 'skip' : ''}`} />
-              {s.name}
-              {s.state === 'running' && <span className="note">running…</span>}
-              {s.state === 'failed' && <span className="err">stopped here</span>}
-            </li>
-          ))}
-          {!r.steps.length && <li className="note">Waiting for GitHub to start…</li>}
-        </ul>
-        {stopped ? (
-          <p className="note">
-            {savedStep?.state === 'done'
-              ? 'The page is in staging, but the check for live found problems. Open the run to see them.'
-              : 'Nothing reached staging. Open the run for the log; Generate again when it is fixed.'}
-          </p>
-        ) : (
-          <p className="note">
-            {r.state === 'waiting' ? 'Waiting for approval in GitHub. ' : ''}Real builds take 1-3 hours. You can close this page; the page shows up in the library when it is ready.
-          </p>
-        )}
-        <Problem text={run.error} />
-        <div className="row">
-          <a className="btn alt" href={r.url} target="_blank" rel="noopener">
-            Open the run in GitHub
-          </a>
-          <a className="btn alt" href="#/library">
-            Back to the library
-          </a>
-        </div>
+    <div className="space-y-8">
+      <div className="space-y-4">
+        <PageHeader title={stopped ? 'The build stopped' : r.what === 'build' ? 'Building your PDP' : 'Running in GitHub'} description={<Path>{r.target}</Path>} />
+        {r.what === 'build' && <Steps on={4} />}
       </div>
-    </>
+      <Card className="max-w-3xl">
+        <CardContent>
+          <ol>
+            {r.steps.map((s) => {
+              const { dot, word } = STEP_DOT[s.state];
+              return (
+                <li key={s.name} className="flex items-center gap-2.5 border-b py-2.5 first:pt-0 last:border-b-0 last:pb-0">
+                  <span aria-hidden className={cn('size-3 shrink-0 rounded-full', dot)} />
+                  <span className={cn(s.state === 'pending' && 'text-muted-foreground')}>{s.name}</span>
+                  {word && <span className={cn('text-[0.8125rem]', s.state === 'failed' ? 'font-semibold text-destructive' : 'text-muted-foreground')}>{word}</span>}
+                </li>
+              );
+            })}
+            {!r.steps.length && (
+              <li className="flex items-center gap-2.5 text-muted-foreground">
+                <span aria-hidden className="size-3 shrink-0 rounded-full bg-make motion-safe:animate-pulse" />
+                Waiting for GitHub to start…
+              </li>
+            )}
+          </ol>
+        </CardContent>
+        <CardFooter className="flex-col items-start gap-4 border-t">
+          <p className="text-sm text-muted-foreground">
+            {stopped
+              ? savedStep?.state === 'done'
+                ? 'The page is in staging, but the check for live found problems. Open the run to see them.'
+                : 'Nothing reached staging. Open the run for the log; Generate again when it is fixed.'
+              : `${r.state === 'waiting' ? 'Waiting for approval in GitHub. ' : ''}Real builds take 1 to 3 hours. You can close this page; the page shows up in the library when it is ready.`}
+          </p>
+          <Problem text={run.error} />
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline">
+              <a href={r.url} target="_blank" rel="noopener">
+                Open the run in GitHub
+                <ExternalLinkIcon aria-hidden />
+              </a>
+            </Button>
+            <Button asChild variant="ghost">
+              <a href="#/library">Back to the library</a>
+            </Button>
+          </div>
+        </CardFooter>
+      </Card>
+    </div>
   );
 }

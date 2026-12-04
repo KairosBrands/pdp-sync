@@ -1,90 +1,206 @@
-// Pieces more than one page uses: the store picker, the dialog, the skeleton tile and its preview, the wizard's step bar.
-import { useEffect, useId, useRef, type ReactNode } from 'react';
-import type { SkeletonInfo, StoreSummary } from '../shared/types.ts';
+// Pieces more than one page uses: page header, errors, links, the wizard's steps, a page's stage, skeleton summaries.
+import type { ReactNode } from 'react';
+import { CircleAlertIcon, ExternalLinkIcon } from 'lucide-react';
+import type { Row, RunInfo, SkeletonInfo } from '../shared/types.ts';
+import { running } from './api.ts';
+import { cn } from '@/lib/utils';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
-export function StorePick({ stores, value, onChange }: { stores: StoreSummary[]; value: string; onChange: (key: string) => void }) {
+export function PageHeader({ title, description, children }: { title: string; description?: ReactNode; children?: ReactNode }) {
   return (
-    <select aria-label="Store" style={{ width: 'auto' }} value={value} onChange={(e) => onChange(e.target.value)}>
-      {stores.map((s) => (
-        <option key={s.key} value={s.key}>
-          {s.name}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-/** A native modal dialog: Esc and a click outside close it, focus stays inside while open. */
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const id = useId();
-  // No close() on cleanup: it fires onClose, and React's dev double-run would shut the dialog as it opens. Unmounting
-  // removes the element, which closes it.
-  useEffect(() => {
-    if (ref.current && !ref.current.open) ref.current.showModal();
-  }, []);
-  return (
-    <dialog ref={ref} aria-labelledby={id} onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
-      <div className="card">
-        <div className="row" style={{ margin: 0, justifyContent: 'space-between' }}>
-          <h2 id={id}>{title}</h2>
-          <button type="button" className="btn alt" onClick={onClose}>
-            Close
-          </button>
-        </div>
-        {children}
+    <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+      <div className="min-w-0 flex-[1_1_20rem] space-y-1.5">
+        <h1 className="text-[clamp(1.625rem,3vw,2.125rem)] leading-[1.1] font-semibold">{title}</h1>
+        {description && <div className="text-pretty text-muted-foreground">{typeof description === 'string' ? <p className="max-w-[70ch]">{description}</p> : description}</div>}
       </div>
-    </dialog>
+      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+    </header>
   );
 }
 
-export const Thumb = () => (
-  <div className="thumb" aria-hidden="true">
-    {[14, 30, 46, 62, 78].map((t) => (
-      <i key={t} style={{ top: `${t}%`, width: `${50 + (t % 30)}%` }} />
-    ))}
-  </div>
+export const Problem = ({ text }: { text: string | null }) =>
+  text ? (
+    <Alert variant="destructive">
+      <CircleAlertIcon aria-hidden />
+      <AlertDescription>{text}</AlertDescription>
+    </Alert>
+  ) : null;
+
+/** A link that opens outside the Studio (the store, GitHub). */
+export const ExtLink = ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => (
+  <a href={href} target="_blank" rel="noopener" className={cn('inline-flex items-baseline gap-1 font-semibold text-make underline-offset-4 hover:underline', className)}>
+    <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
+    <ExternalLinkIcon className="size-3 shrink-0 translate-y-px opacity-60" aria-hidden />
+  </a>
 );
 
-export const sectionCount = (s: SkeletonInfo): string => (s.sections.length ? `${s.sections.length} sections` : 'not in staging yet');
+/** A file name, handle or path. */
+export const Path = ({ children, className }: { children: ReactNode; className?: string }) => (
+  <code className={cn('font-mono text-[0.8125rem] [overflow-wrap:anywhere] text-muted-foreground', className)}>{children}</code>
+);
 
-export function SkeletonPreview({ skeleton, onClose }: { skeleton: SkeletonInfo; onClose: () => void }) {
+/** A button for a feature that is not built yet: shown, so the page keeps Kyle's layout, but it does nothing. */
+export function Soon({ label, why, icon }: { label: string; why: string; icon?: ReactNode }) {
   return (
-    <Modal title={`${skeleton.name} skeleton`} onClose={onClose}>
-      <p className="note">
-        {skeleton.for} · {skeleton.template}
-      </p>
-      {skeleton.sections.length ? (
-        <ol style={{ paddingLeft: 20 }}>
-          {skeleton.sections.map((s, i) => (
-            <li key={i}>{s}</li>
-          ))}
-        </ol>
-      ) : (
-        <p className="warn">This template is not in the staging theme, so its sections cannot be listed.</p>
-      )}
-      <div className="row">
-        <a className="btn acc" href={skeleton.example} target="_blank" rel="noopener">
-          Open live example
-        </a>
-      </div>
-    </Modal>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} className="inline-flex rounded-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+          <Button variant="outline" disabled>
+            {icon}
+            {label}
+          </Button>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{why}</TooltipContent>
+    </Tooltip>
   );
 }
 
 const WIZARD = ['Skeleton', 'Market + angle', 'Brief', 'Build', 'URL'] as const;
+/** The New PDP steps as the mock's pills, in order; `on` is 1-based. */
 export function Steps({ on }: { on: number }) {
   return (
-    <ol className="steps" style={{ padding: 0, listStyle: 'none' }}>
-      {WIZARD.map((t, i) => (
-        <li key={t} style={{ display: 'contents' }}>
-          <span className={on === i + 1 ? 'on' : ''} aria-current={on === i + 1 ? 'step' : undefined}>
+    <nav aria-label="New PDP steps">
+      <ol className="flex flex-wrap gap-2">
+        {WIZARD.map((t, i) => (
+          <li
+            key={t}
+            aria-current={i + 1 === on ? 'step' : undefined}
+            className={cn('rounded-full border px-3 py-1.5 text-[0.8125rem]', i + 1 === on ? 'border-primary bg-primary text-primary-foreground' : 'text-muted-foreground')}
+          >
             {i + 1}. {t}
-          </span>
+            {i + 1 < on && <span className="sr-only"> (done)</span>}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+// --- a page's stage: staging → live theme → live -------------------------------------------------------------------
+
+export const RUN_WORD: Record<RunInfo['what'], string> = { build: 'build', push: 'publish', publish: 'turn on', rollback: 'undo', pull: 'copy of live', status: 'status check' };
+
+/** The mock's chips: green when live, amber while a draft, red when it failed, navy in between. */
+const CHIP = {
+  live: 'bg-live/12 text-live',
+  draft: 'bg-warn/15 text-warn',
+  bad: 'bg-destructive/12 text-destructive',
+  theme: 'bg-primary/10 text-primary dark:bg-primary/40 dark:text-foreground',
+} as const;
+
+export const Chip = ({ tone, children }: { tone: keyof typeof CHIP; children: ReactNode }) => (
+  <span className={cn('inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap', CHIP[tone])}>{children}</span>
+);
+
+function stageOf(r: Row): { word: string; tone: keyof typeof CHIP } {
+  switch (r.status) {
+    case 'building':
+      return { word: 'Draft / building', tone: 'draft' };
+    case 'build-failed':
+      return { word: 'Build failed', tone: 'bad' };
+    case 'ready':
+      return { word: 'Ready to review', tone: 'draft' };
+    case 'publishing': {
+      const what = r.run?.what;
+      return { word: r.run?.state === 'waiting' ? 'Waiting for approval' : what === 'publish' ? 'Turning on' : what === 'rollback' ? 'Undoing' : 'Publishing', tone: 'theme' };
+    }
+    case 'on-live-theme':
+      return { word: 'On live theme', tone: 'theme' };
+    case 'live':
+      return { word: 'Live', tone: 'live' };
+    case 'push-unverified':
+      return { word: 'Check needed', tone: 'draft' };
+  }
+}
+
+/** The page's status as a chip, then where its run is. */
+export function Stage({ row: r }: { row: Row }) {
+  const { word, tone } = stageOf(r);
+  const run = r.run;
+  return (
+    <div className="space-y-1.5">
+      <Chip tone={tone}>{word}</Chip>
+      {run && (
+        <p className="text-xs">
+          {r.status === 'building' ? (
+            <a className="font-semibold text-make underline-offset-4 hover:underline" href={`#/run/${run.id}`}>
+              See progress
+            </a>
+          ) : (
+            <ExtLink href={run.url}>
+              {run.state === 'waiting' ? 'Approve it in GitHub' : running(run) ? 'Open in GitHub' : `Last ${RUN_WORD[run.what]} ${run.state === 'cancelled' ? 'was cancelled' : 'failed'}: see the run`}
+            </ExtLink>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// --- skeletons --------------------------------------------------------------------------------------------------------
+
+function Outline({ sections, max = Infinity }: { sections: string[]; max?: number }) {
+  if (!sections.length) return <p className="text-sm text-warn">Not in the staging theme yet, so its sections cannot be listed.</p>;
+  return (
+    <ol className="min-h-[7.5rem] space-y-1 rounded-lg bg-secondary px-3 py-2.5 text-[0.8125rem] text-muted-foreground">
+      {sections.slice(0, max).map((x, i) => (
+        <li key={i} className="flex gap-2.5">
+          <span className="w-4 shrink-0 text-right tabular-nums opacity-70">{i + 1}</span>
+          <span className="min-w-0 truncate">{x}</span>
         </li>
       ))}
+      {sections.length > max && <li className="pl-6.5">and {sections.length - max} more</li>}
     </ol>
   );
 }
 
-export const Problem = ({ text }: { text: string | null }) => (text ? <p className="err" role="alert">{text}</p> : null);
+/** A skeleton tile's body, as in the mock: its sections where the mock has a picture, the name, who it is for. */
+export function SkeletonSummary({ skeleton: s, nameId }: { skeleton: SkeletonInfo; nameId?: string }) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+      <Outline sections={s.sections} max={5} />
+      <div className="flex items-start justify-between gap-3 pt-1">
+        <h3 id={nameId} className="text-base leading-snug font-semibold">
+          {s.name}
+        </h3>
+        <Chip tone="theme">{s.kind === 'product' ? 'Product page' : 'Page'}</Chip>
+      </div>
+      <p className="-mt-1.5 text-[0.8125rem] text-pretty text-muted-foreground">
+        {s.for}
+        {s.sections.length > 0 && ` · ${s.sections.length} sections`}
+      </p>
+      <Path className="text-xs">{s.template}</Path>
+    </div>
+  );
+}
+
+export function SkeletonPreview({ skeleton: s, onClose }: { skeleton: SkeletonInfo; onClose: () => void }) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{s.name}</DialogTitle>
+          <DialogDescription>
+            {s.for}. {s.sections.length ? `${s.sections.length} sections, in page order.` : ''}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="max-h-[55vh] space-y-3 overflow-y-auto">
+          <Outline sections={s.sections} />
+          <Path className="block text-xs">{s.template}</Path>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" asChild>
+            <a href={s.example} target="_blank" rel="noopener">
+              Open live example
+              <ExternalLinkIcon aria-hidden />
+            </a>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -1,20 +1,45 @@
 // The shell: who is signed in (Cloudflare Access), the sidebar, and which page the address names (#/library, ...).
-import { useEffect, useState } from 'react';
-import type { Me } from '../shared/types.ts';
+import { useEffect, useState, type ComponentType } from 'react';
+import { LayoutListIcon, LayoutTemplateIcon, Loader2Icon, LogOutIcon, PlusIcon, StoreIcon, UsersIcon } from 'lucide-react';
+import type { Me, StoreSummary } from '../shared/types.ts';
 import { useLoad } from './api.ts';
 import { SkeletonsPage, StoresPage, TeamPage } from './Admin.tsx';
 import { LibraryPage } from './Library.tsx';
 import { NewPdp, RunPage } from './NewPdp.tsx';
+import { Problem } from './ui.tsx';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
+  useSidebar,
+} from '@/components/ui/sidebar';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
-const PAGES = [
-  ['library', 'PDP library'],
-  ['new', 'New PDP'],
-] as const;
-const ADMIN = [
-  ['stores', 'Stores'],
-  ['skeletons', 'Skeletons'],
-  ['team', 'Team'],
-] as const;
+type Item = readonly [key: string, title: string, icon: ComponentType<{ 'aria-hidden'?: boolean }>];
+const PAGES: readonly Item[] = [
+  ['library', 'PDP library', LayoutListIcon],
+  ['new', 'New PDP', PlusIcon],
+];
+const ADMIN: readonly Item[] = [
+  ['stores', 'Stores', StoreIcon],
+  ['skeletons', 'Skeletons', LayoutTemplateIcon],
+  ['team', 'Team', UsersIcon],
+];
+const SIGN_OUT = '/cdn-cgi/access/logout';
 
 function useHash(): string {
   const [hash, setHash] = useState(location.hash);
@@ -40,25 +65,30 @@ export function App() {
 
   if (!me.data)
     return (
-      <div className="login">
-        <div className="card">
-          <h1>PDP Studio</h1>
-          {me.error ? (
-            <>
-              <p className="err" role="alert">
-                {me.error}
+      <div className="grid min-h-svh place-items-center bg-sidebar p-4">
+        <Card className="w-full max-w-[420px]">
+          <CardHeader>
+            <CardTitle>
+              <h1 className="text-[1.75rem] leading-tight font-bold">PDP Studio</h1>
+            </CardTitle>
+            <CardDescription className="text-base">Company Google accounts only.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {me.error ? (
+              <>
+                <Problem text={me.error} />
+                <Button asChild className="w-full">
+                  <a href={SIGN_OUT}>Sign in with another account</a>
+                </Button>
+              </>
+            ) : (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+                <Loader2Icon className="size-4 animate-spin" aria-hidden />
+                Signing you in…
               </p>
-              <a className="btn" style={{ width: '100%', marginTop: 16 }} href="/cdn-cgi/access/logout">
-                Sign in with another account
-              </a>
-            </>
-          ) : (
-            <p className="sub">Signing you in…</p>
-          )}
-          <p className="note" style={{ marginTop: 14 }}>
-            Company Google accounts only.
-          </p>
-        </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
     );
 
@@ -66,38 +96,102 @@ export function App() {
   const store = m.stores.find((s) => s.key === storeKey) ?? m.stores[0];
   const [, page = 'library', arg] = /^#\/([a-z]+)(?:\/(\d+))?/.exec(hash) ?? [];
   const admin = m.role === 'admin';
-  const items = admin ? [...PAGES, ...ADMIN] : PAGES;
-  const current = items.some(([k]) => k === page) || (page === 'run' && arg) ? page : 'library';
+  const current = [...PAGES, ...(admin ? ADMIN : [])].some(([k]) => k === page) || (page === 'run' && arg) ? page : 'library';
 
   let view;
-  if (!store) view = <div className="card">No store is shared with you yet. Ask Kyle for access.</div>;
-  else if (current === 'new') view = <NewPdp key={store.key} stores={m.stores} store={store} onStore={pick} />;
+  if (!store) view = <Problem text="No store is shared with you yet. Ask Kyle for access." />;
+  else if (current === 'new') view = <NewPdp key={store.key} store={store} />;
   else if (current === 'run') view = <RunPage key={arg} id={Number(arg)} />;
   else if (current === 'stores') view = <StoresPage me={m} />;
-  else if (current === 'skeletons') view = <SkeletonsPage stores={m.stores} store={store} onStore={pick} />;
+  else if (current === 'skeletons') view = <SkeletonsPage key={store.key} store={store} />;
   else if (current === 'team') view = <TeamPage me={m} />;
-  else view = <LibraryPage me={m} store={store} onStore={pick} />;
+  else view = <LibraryPage key={store.key} me={m} store={store} />;
 
   return (
-    <div className="app">
-      <aside>
-        <div className="logo">PDP Studio</div>
-        <nav aria-label="Studio" style={{ display: 'contents' }}>
-          {items.map(([k, t]) => (
-            <a key={k} href={`#/${k}`} className={current === k || (k === 'new' && current === 'run') ? 'on' : ''} aria-current={current === k ? 'page' : undefined}>
-              {t}
-            </a>
+    <TooltipProvider>
+      <SidebarProvider>
+        <Sidebar collapsible="icon">
+          <SidebarHeader className="gap-3 px-3.5 pt-5 pb-2 group-data-[collapsible=icon]:px-2">
+            <span aria-hidden className="hidden size-8 place-items-center rounded-lg bg-sidebar-primary font-heading text-sm font-bold text-sidebar-primary-foreground group-data-[collapsible=icon]:grid">
+              P
+            </span>
+            <div className="grid min-w-0 gap-0.5 px-2 group-data-[collapsible=icon]:hidden">
+              <span className="font-heading text-xl leading-tight font-bold text-sidebar-accent-foreground">PDP Studio</span>
+              {store && <span className="truncate text-xs">{store.domain}</span>}
+            </div>
+            {m.stores.length > 1 && store && <StorePick stores={m.stores} value={store.key} onChange={pick} />}
+          </SidebarHeader>
+          <SidebarContent>
+            <Nav items={PAGES} current={current === 'run' ? 'new' : current} />
+            {admin && <Nav label="Admin" items={ADMIN} current={current} />}
+          </SidebarContent>
+          <SidebarFooter className="px-3.5 pb-5 group-data-[collapsible=icon]:px-2">
+            <div className="border-t border-sidebar-border px-3 pt-3 text-sm group-data-[collapsible=icon]:hidden">
+              <p className="truncate">
+                {m.name} · {admin ? 'Admin' : 'Strategist'}
+              </p>
+              <a href={SIGN_OUT} className="font-semibold text-[#ffb39b] underline-offset-4 hover:underline">
+                Sign out
+              </a>
+            </div>
+            <SidebarMenuButton asChild tooltip="Sign out" className="hidden size-8 justify-center p-0 group-data-[collapsible=icon]:flex">
+              <a href={SIGN_OUT} aria-label="Sign out">
+                <LogOutIcon aria-hidden />
+              </a>
+            </SidebarMenuButton>
+          </SidebarFooter>
+          <SidebarRail />
+        </Sidebar>
+        <SidebarInset>
+          <header className="sticky top-0 z-10 flex h-14 items-center gap-2 bg-sidebar px-3 text-sidebar-foreground md:hidden">
+            <SidebarTrigger className="size-10 text-white hover:bg-sidebar-accent hover:text-white" />
+            <span className="font-heading text-lg font-bold text-white">PDP Studio</span>
+          </header>
+          <div className="w-full max-w-[1180px] px-4 pt-6 pb-16 sm:px-6 md:px-10 md:pt-8">{view}</div>
+        </SidebarInset>
+      </SidebarProvider>
+    </TooltipProvider>
+  );
+}
+
+function Nav({ label, items, current }: { label?: string; items: readonly Item[]; current: string }) {
+  const { setOpenMobile } = useSidebar();
+  return (
+    <SidebarGroup className="px-3.5 group-data-[collapsible=icon]:px-2">
+      {label && <SidebarGroupLabel className="text-sidebar-foreground/70">{label}</SidebarGroupLabel>}
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {items.map(([k, title, Icon]) => (
+            <SidebarMenuItem key={k}>
+              <SidebarMenuButton asChild isActive={current === k} tooltip={title} className="h-11 rounded-lg px-3 text-[0.9375rem] font-medium">
+                <a href={`#/${k}`} aria-current={current === k ? 'page' : undefined} onClick={() => setOpenMobile(false)}>
+                  <Icon aria-hidden />
+                  <span>{title}</span>
+                </a>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
           ))}
-        </nav>
-        <div className="who">
-          {m.name} · {admin ? 'Admin' : 'Strategist'}
-          <br />
-          <a href="/cdn-cgi/access/logout" className="out">
-            Sign out
-          </a>
-        </div>
-      </aside>
-      <main>{view}</main>
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  );
+}
+
+function StorePick({ stores, value, onChange }: { stores: StoreSummary[]; value: string; onChange: (key: string) => void }) {
+  return (
+    <div className="group-data-[collapsible=icon]:hidden">
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger aria-label="Store" className="w-full border-sidebar-border bg-sidebar-accent text-sidebar-accent-foreground">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {stores.map((s) => (
+            <SelectItem key={s.key} value={s.key}>
+              {s.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }

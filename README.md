@@ -38,7 +38,7 @@ npm test && npm run check
 
 ## PDP Studio
 
-Kyle's Studio front end runs on top of this app: `studio/` (Cloudflare Worker + React page), `.github/workflows/pdp-build.yml` (Generate PDP: pull, Claude builds on a read-only staging checkout, `land` checks and commits), and `pdp-sync.yml` for Publish, Turn on, Undo and Bring live into staging. Set up, what is switched off, and limits: `docs/STUDIO.md`. `build-check`, `build-prompt` and `land` above are the build workflow's steps; people use the Studio.
+Kyle's Studio front end runs on top of this app: `studio/` (Cloudflare Worker + React page with shadcn/ui), `.github/workflows/pdp-build.yml` (Generate PDP: pull, Claude builds on a read-only staging checkout, `land` checks and commits), and `pdp-sync.yml` for Publish, Turn on, Undo and Bring live into staging. Set up, what is switched off, and limits: `docs/STUDIO.md`. `build-check`, `build-prompt` and `land` above are the build workflow's steps; people use the Studio.
 
 ## Files
 
