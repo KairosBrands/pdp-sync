@@ -59,7 +59,7 @@ Nothing else. It cannot push, and it never reaches the page.
 
 In Google Cloud Console, in a project of the company's Google Workspace:
 
-1. APIs & Services > OAuth consent screen: user type **Internal** (only company accounts can sign in at all), app name "PDP Studio".
+1. APIs & Services > OAuth consent screen, app name "PDP Studio". User type **Internal** if everyone on `TEAM` is in that Workspace. If the team spans Google domains (e.g. Kairos and NAVEGaid accounts), choose **External** and publish the app (it asks only for name and email, so Google needs no review); `TEAM` still decides who gets in.
 2. Credentials > Create credentials > OAuth client ID > Web application. Authorized redirect URIs: `https://<studio domain>/api/auth/callback/google` (the Vercel domain, and a custom domain if there is one) and `http://localhost:3000/api/auth/callback/google` for local runs.
 3. Copy the client ID and secret into `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET` (below).
 
