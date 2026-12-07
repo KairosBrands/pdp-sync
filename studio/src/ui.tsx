@@ -134,36 +134,50 @@ export function Steps({ on }: { on: number }) {
 
 export const RUN_WORD: Record<RunInfo['what'], string> = { build: 'build', push: 'publish', publish: 'turn on', rollback: 'undo', pull: 'copy of live', status: 'status check', skeleton: 'skeleton upload' };
 
-/** The mock's chips: green when live, amber while a draft, red when it failed, navy in between. */
+/** One colour per meaning (the library's legend says it): green = live / working, amber = needs you, blue = on its way,
+ *  red = a problem. Plain is a label, not a state. Solid tints, so a chip reads the same on white and on navy. */
 const CHIP = {
-  live: 'bg-live/12 text-live',
-  draft: 'bg-warn/15 text-warn',
-  bad: 'bg-destructive/12 text-destructive',
-  theme: 'bg-primary/10 text-primary dark:bg-primary/40 dark:text-foreground',
+  live: 'bg-good-soft text-live',
+  draft: 'bg-needs-soft text-warn',
+  bad: 'bg-bad-soft text-destructive',
+  theme: 'bg-busy-soft text-busy',
+  plain: 'bg-secondary text-secondary-foreground',
 } as const;
 
-export const Chip = ({ tone, children }: { tone: keyof typeof CHIP; children: ReactNode }) => (
-  <span className={cn('inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap', CHIP[tone])}>{children}</span>
+export const Chip = ({ tone, children, className }: { tone: keyof typeof CHIP; children: ReactNode; className?: string }) => (
+  <span className={cn('inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap', CHIP[tone], className)}>{children}</span>
+);
+
+/** The four colours and what they mean, as chips. */
+export const Legend = () => (
+  <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[0.8125rem]">
+    <span>Colours:</span>
+    <Chip tone="live">Green: live, working</Chip>
+    <Chip tone="draft">Amber: needs you</Chip>
+    <Chip tone="theme">Blue: on its way</Chip>
+    <Chip tone="bad">Red: a problem</Chip>
+  </p>
 );
 
 function stageOf(r: Row): { word: string; tone: keyof typeof CHIP } {
   switch (r.status) {
     case 'building':
-      return { word: 'Draft / building', tone: 'draft' };
+      return { word: 'Draft / building', tone: 'theme' };
     case 'build-failed':
       return { word: 'Build failed', tone: 'bad' };
     case 'ready':
       return { word: 'Ready to review', tone: 'draft' };
     case 'publishing': {
       const what = r.run?.what;
-      return { word: r.run?.state === 'waiting' ? 'Waiting for approval' : what === 'publish' ? 'Turning on' : what === 'rollback' ? 'Undoing' : 'Publishing', tone: 'theme' };
+      if (r.run?.state === 'waiting') return { word: 'Waiting for approval', tone: 'draft' };
+      return { word: what === 'publish' ? 'Turning on' : what === 'rollback' ? 'Undoing' : 'Publishing', tone: 'theme' };
     }
     case 'on-live-theme':
       return { word: 'On live theme', tone: 'theme' };
     case 'live':
       return { word: 'Live', tone: 'live' };
     case 'push-unverified':
-      return { word: 'Check needed', tone: 'draft' };
+      return { word: 'Check needed', tone: 'bad' };
   }
 }
 
@@ -173,7 +187,9 @@ export function Stage({ row: r }: { row: Row }) {
   const run = r.run;
   return (
     <div className="space-y-1.5">
-      <Chip tone={tone}>{word}</Chip>
+      <Chip tone={tone} className="px-3 py-1 text-[0.8125rem]">
+        {word}
+      </Chip>
       {run && (
         <p className="text-xs">
           {r.status === 'building' ? (
@@ -225,7 +241,7 @@ export function SkeletonSummary({ skeleton: s, nameId }: { skeleton: SkeletonInf
         <h3 id={nameId} className="text-base leading-snug font-semibold">
           {s.name}
         </h3>
-        <Chip tone="theme">{s.kind === 'product' ? 'Product page' : 'Page'}</Chip>
+        <Chip tone="plain">{s.kind === 'product' ? 'Product page' : 'Page'}</Chip>
       </div>
       <p className="-mt-1.5 text-[0.8125rem] text-pretty text-muted-foreground">
         {s.for}
