@@ -145,7 +145,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </SidebarFooter>
           <SidebarRail />
         </Sidebar>
-        <SidebarInset>
+        <SidebarInset className="navy-page">
           <header className="sticky top-0 z-10 flex h-14 items-center gap-2 bg-sidebar px-3 text-sidebar-foreground md:hidden">
             <SidebarTrigger className="size-10 text-white hover:bg-sidebar-accent hover:text-white" />
             <span className="font-heading text-lg font-bold text-white">PDP Studio</span>
