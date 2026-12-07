@@ -81,6 +81,14 @@ In Google Cloud Console, in a project of the company's Google Workspace:
 
 `TEAM` is a JSON list: `[{"email":"kyle@…","name":"Kyle","role":"admin","stores":["ripping"]},{"email":"…","name":"…","role":"member","stores":["ripping"]}]`. Admins see every store and get the Publish / Turn on / Undo / Bring live into staging buttons; members see their stores and can Generate. A Google account not on the list cannot sign in. A change to `TEAM` takes effect after a redeploy (Vercel reads variables at deploy time).
 
+### Add someone to the login list
+
+1. Vercel > the Studio project > Settings > Environment Variables > `TEAM` > Edit. Before the last `]`, add a comma and one entry: `{"email":"name@company.com","name":"Name","role":"member","stores":["ripping"]}` (`"admin"` for someone who may publish). Save.
+2. Deployments > the latest production deployment > ⋯ > Redeploy.
+3. While the Google sign-in app is in Testing mode, Google lets in only its test users: Google Cloud Console > the PDP Studio project > Google Auth Platform > Audience > Test users > Add users, and add the same email.
+
+To remove someone, take their entry out of `TEAM` and redeploy.
+
 Never set `DEV_USER` on Vercel. It only works under `npm run dev` on localhost anyway.
 
 ### A store in the Studio
