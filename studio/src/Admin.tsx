@@ -22,12 +22,12 @@ export function StoresPage({ me }: { me: Me }) {
     <div className="space-y-8">
       <PageHeader
         title="Stores"
-        description="Each store Claude can build for. pdp-sync keeps one staging theme per store in step with live. Adding a store here is not connected yet: a store is a file in pdp-sync's stores/ folder plus its staging theme repo."
+        description="The stores Claude can build for, each with a staging theme kept in step with live. Adding a store here is not connected yet: ask Auzan."
       >
         <Soon label="Add store" why="Not connected yet" icon={<PlusIcon aria-hidden />} />
       </PageHeader>
       <div className="overflow-hidden rounded-xl border bg-card px-1.5">
-        <Table>
+        <Table className="min-w-[48rem] [&_td]:min-w-32">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className={head}>Store</TableHead>
@@ -288,7 +288,7 @@ export function TeamPage({ me }: { me: Me }) {
     <div className="space-y-8">
       <PageHeader
         title="Team"
-        description="Who can use the Studio and which stores they see. Admins see every store. Editing the team here is not connected yet: it is the TEAM setting on Vercel, and sign-in is the company Google account."
+        description="Who can use the Studio and which stores they see. Admins see every store. Editing the team here is not connected yet: ask Auzan."
       >
         <Soon label="Invite by email" why="Not connected yet" icon={<MailPlusIcon aria-hidden />} />
       </PageHeader>

@@ -51,7 +51,9 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-:root {
+/* The light tokens, also put back on the white surfaces that sit on the navy page (below). */
+:root,
+.navy-page :is(.bg-card, [data-slot="card"], [data-slot="alert"]) {
   color-scheme: light;
   --radius: 0.625rem;
   --background: #f5f6fa;
@@ -88,7 +90,8 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root,
+  .navy-page :is(.bg-card, [data-slot="card"], [data-slot="alert"]) {
     color-scheme: dark;
     --background: #0c1130;
     --foreground: #e8ebff;
@@ -121,6 +124,36 @@
     --sidebar-border: rgb(255 255 255 / 0.15);
     --sidebar-ring: #ffb39b;
   }
+}
+
+/* The page area is the sidebar's navy, with white words and white buttons. Tables, cards, tiles and alerts on it keep
+   the tokens above, so everything inside them looks as before; dialogs and menus open outside it. */
+body:has(.navy-page) {
+  background-color: var(--sidebar);
+}
+.navy-page {
+  --background: var(--sidebar);
+  --foreground: #ffffff;
+  --muted-foreground: var(--sidebar-foreground);
+  --primary: #ffffff;
+  --primary-foreground: var(--sidebar);
+  --make: #ffffff;
+  --make-foreground: var(--sidebar);
+  --border: var(--sidebar-border);
+  --muted: var(--sidebar-accent);
+  --ring: var(--sidebar-ring);
+  color: var(--foreground);
+}
+.navy-page :is(.bg-card, [data-slot="card"], [data-slot="alert"]) {
+  color: var(--foreground);
+}
+.navy-page [data-slot="button"][data-variant="outline"]:not(:is(.bg-card, [data-slot="card"], [data-slot="alert"]) *) {
+  border-color: transparent;
+  background: #ffffff;
+  color: var(--sidebar);
+}
+.navy-page [data-slot="button"][data-variant="outline"]:not(:is(.bg-card, [data-slot="card"], [data-slot="alert"]) *):hover:not(:disabled) {
+  background: #e3e6f5;
 }
 
 @layer base {

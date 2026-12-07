@@ -29,7 +29,7 @@ export async function api<T>(path: string, init: { body?: object; signal?: Abort
   return data as T;
 }
 
-/** GET `path` (null = nothing to load). While pollMs > 0 it asks again pollMs after each answer. */
+/** GET `path` (null = nothing to load). While pollMs > 0 it asks again pollMs after each answer; it also asks again whenever the tab is shown again. */
 export function useLoad<T>(path: string | null, pollMs = 0): { data: T | null; error: string | null; reload: () => void } {
   const [state, setState] = useState<{ path: string | null; data: T | null; error: string | null }>({ path: null, data: null, error: null });
   const [tick, setTick] = useState(0);
@@ -44,6 +44,15 @@ export function useLoad<T>(path: string | null, pollMs = 0): { data: T | null; e
     );
     return () => ac.abort();
   }, [path, tick]);
+  // Back on the tab (after approving in GitHub, say): ask again, so the page does not show a stale state.
+  useEffect(() => {
+    if (!path) return;
+    const back = (): void => {
+      if (document.visibilityState === 'visible') setTick((n) => n + 1);
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [path]);
   useEffect(() => {
     if (!pollMs || !path || state.path !== path) return;
     const t = setTimeout(() => setTick((n) => n + 1), pollMs);

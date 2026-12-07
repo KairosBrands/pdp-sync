@@ -1,10 +1,10 @@
 // The PDP library: every page of the store, grouped by market, with where it stands and what an admin can do next.
 import { useState } from 'react';
 import Link from 'next/link';
-import { CircleCheckIcon, InfoIcon, PlusIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react';
+import { CircleCheckIcon, InfoIcon, MegaphoneIcon, PlusIcon, PowerIcon, RefreshCwIcon, SearchIcon, ShoppingCartIcon, TriangleAlertIcon, Undo2Icon, UploadIcon } from 'lucide-react';
 import type { Library, Me, Row, RunInfo, Started, StoreSummary } from '../shared/types.ts';
-import { ago, api, running, useLoad } from './api.ts';
-import { ExtLink, PageHeader, Path, Problem, RUN_WORD, Stage } from './ui.tsx';
+import { api, running, useLoad } from './api.ts';
+import { CopyButton, ExtLink, PageHeader, Path, Problem, RUN_WORD, Stage, When } from './ui.tsx';
 import { cn } from '@/lib/utils';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -23,14 +23,18 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
   const lib = useLoad<Library>(`/stores/${store.key}/library`, poll);
   const [action, setAction] = useState<Action | null>(null);
   const [startedRun, setStartedRun] = useState<RunInfo | null>(null);
+  const [find, setFind] = useState('');
   const data = lib.data;
   const busy = !!data && (running(data.pull) || data.rows.some((r) => running(r.run)));
   if (poll !== (busy ? 20_000 : 0)) setPoll(busy ? 20_000 : 0);
 
   const admin = me.role === 'admin';
-  const rows = data?.rows ?? [];
+  const all = data?.rows ?? [];
+  // Find: every word must appear in the page's name, market, template or URL.
+  const words = find.toLowerCase().split(/s+/).filter(Boolean);
+  const rows = all.filter((r) => words.every((w) => [r.angle, r.market, r.template, r.live ?? r.onLiveTheme ?? r.preview ?? ''].join(' ').toLowerCase().includes(w)));
   const markets = [...new Set(rows.map((r) => r.market))];
-  const liveRows = rows.filter((r) => r.status === 'live');
+  const liveRows = all.filter((r) => r.status === 'live');
   const copying = running(data?.pull ?? null);
   return (
     <div className="space-y-8">
@@ -38,26 +42,40 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
         title="PDP library"
         description={
           <>
-            <p>{data ? `${rows.length} ${rows.length === 1 ? 'page' : 'pages'} across ${markets.length} ${markets.length === 1 ? 'market' : 'markets'}. Check here before making a new one.` : `Reading ${store.name}'s staging theme…`}</p>
+            <p>{data ? `${all.length} ${all.length === 1 ? 'page' : 'pages'} across ${new Set(all.map((r) => r.market)).size} ${new Set(all.map((r) => r.market)).size === 1 ? 'market' : 'markets'}. Check here before making a new one.` : `Reading ${store.name}'s staging theme…`}</p>
             {/* The mock's sync bar. */}
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[0.8125rem] text-foreground">
+            <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2.5 text-[0.8125rem] text-foreground">
+              <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-2">
+                <span className="inline-flex items-center gap-1.5">
+                  <RefreshCwIcon className={cn('size-3.5', copying && 'motion-safe:animate-spin')} aria-hidden />
+                  {copying ? (
+                    'Copying live into staging now'
+                  ) : data?.liveCopiedAt ? (
+                    <span>
+                      Live copied into staging <When iso={data.liveCopiedAt} />
+                    </span>
+                  ) : data ? (
+                    'Live not copied into staging yet'
+                  ) : (
+                    '…'
+                  )}
+                </span>
+                {admin && (
+                  <Button size="xs" className="h-7 px-2.5" disabled={!data || copying} onClick={() => setAction({ kind: 'pull' })}>
+                    Bring live into staging
+                  </Button>
+                )}
+              </span>
               <span className="inline-flex items-center gap-1.5">
-                <RefreshCwIcon className={cn('size-3.5', copying && 'motion-safe:animate-spin')} aria-hidden />
-                {copying ? 'Copying live into staging now' : data?.liveCopiedAt ? `Live copied into staging ${ago(data.liveCopiedAt)}` : data ? 'Live not copied into staging yet' : '…'}
-              </span>
-              <span>
-                <b className="text-[0.9375rem] opacity-40">–</b> ads running <span className="text-muted-foreground">(not connected)</span>
-              </span>
-              <span>
+                <ShoppingCartIcon className="size-3.5" aria-hidden />
                 <b className="text-[0.9375rem] tabular-nums">{data ? `${liveRows.filter((r) => r.checkout === 'pass').length}/${liveRows.length}` : '…'}</b> live pages firing to checkout
               </span>
-              {admin && (
-                <Button size="xs" className="h-7 px-2.5" disabled={!data || copying} onClick={() => setAction({ kind: 'pull' })}>
-                  Bring live into staging
-                </Button>
-              )}
-              <span className="basis-full text-muted-foreground">Every build copies live into staging first. Checkout is an add to cart → checkout test, run at Turn on. Ads need Meta connected (not built yet).</span>
+              <span className="inline-flex items-center gap-1.5">
+                <MegaphoneIcon className="size-3.5" aria-hidden />
+                <b className="text-[0.9375rem] opacity-40">–</b> ads running <span className="text-muted-foreground">(not connected)</span>
+              </span>
             </div>
+            <p className="mt-2 max-w-[70ch] text-[0.8125rem] text-muted-foreground">Every build copies live into staging first. Checkout is tested when a page is turned on.</p>
           </>
         }
       >
@@ -77,7 +95,7 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
               <AlertTitle>The {RUN_WORD[startedRun.what]} has started in GitHub.</AlertTitle>
               <AlertDescription>
                 <p>
-                  {startedRun.what === 'pull' ? 'Nothing is written to live.' : 'A reviewer approves the live write there before anything changes for shoppers.'}{' '}
+                  {startedRun.what === 'pull' ? 'Nothing is written to live.' : 'In about a minute the row shows Approve in GitHub: a reviewer approves the live write there. Nothing changes for shoppers before that.'}{' '}
                   <ExtLink href={startedRun.url}>Open the run</ExtLink>
                 </p>
               </AlertDescription>
@@ -109,6 +127,37 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
 
       {!data && !lib.error && <Loading />}
 
+      {all.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="relative w-full max-w-md">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#5b6283]" aria-hidden />
+            <Input
+              type="search"
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && setFind('')}
+              aria-label="Find a page"
+              placeholder="Find a page: angle, market, template or URL"
+              className="border-transparent bg-white pl-9 text-sidebar placeholder:text-[#5b6283]"
+            />
+          </div>
+          {words.length > 0 && (
+            <p className="text-sm" role="status">
+              {rows.length} of {all.length} pages
+            </p>
+          )}
+        </div>
+      )}
+
+      {words.length > 0 && !rows.length && (
+        <div className="grid place-items-center gap-3 rounded-xl border border-dashed px-6 py-10 text-center">
+          <p className="font-medium">No page matches “{find.trim()}”</p>
+          <Button variant="outline" onClick={() => setFind('')}>
+            Clear the search
+          </Button>
+        </div>
+      )}
+
       {markets.map((m) => {
         const inMarket = rows.filter((r) => r.market === m);
         const id = `m-${m.replace(/\W+/g, '-')}`;
@@ -124,16 +173,16 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
             </div>
             <div className="@container overflow-hidden rounded-xl border bg-card px-1.5">
               <Table className="table-fixed">
-                <TableHeader className="@max-3xl:hidden">
+                {/* The short columns get fixed widths that fit their header and content; page and URL share the rest. */}
+                <TableHeader className="@max-4xl:hidden">
                   <TableRow className="hover:bg-transparent">
-                    <TableHead className="w-[22%] pl-3">Angle / page</TableHead>
-                    <TableHead className="w-[6%]">Type</TableHead>
+                    <TableHead className="w-[24%] pl-3">Angle / page</TableHead>
                     <TableHead>URL</TableHead>
-                    <TableHead className="w-[14%]">Status</TableHead>
-                    <TableHead className="w-[8%]">Ads running</TableHead>
-                    <TableHead className="w-[15%]">Checkout</TableHead>
+                    <TableHead className="w-40">Status</TableHead>
+                    <TableHead className="w-24">Ads running</TableHead>
+                    <TableHead className="w-36">Checkout</TableHead>
                     {admin && (
-                      <TableHead className="w-[15%] pr-3">
+                      <TableHead className="w-42 pr-3 @5xl:w-56">
                         <span className="sr-only">Actions</span>
                       </TableHead>
                     )}
@@ -150,7 +199,7 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
         );
       })}
 
-      {data && !rows.length && (
+      {data && !all.length && (
         <div className="grid place-items-center gap-4 rounded-xl border border-dashed px-6 py-14 text-center">
           <div className="space-y-1">
             <p className="font-medium">No pages yet for {store.name}</p>
@@ -206,8 +255,8 @@ const CHECKOUT = {
   none: { mark: '○', word: 'Not tested', tone: 'text-warn' },
 } as const;
 
-// Under 48rem of table width the row stacks: one column, the header row hidden.
-const cell = 'px-2 py-3 align-top whitespace-normal @max-3xl:px-3.5 @max-3xl:py-1';
+// Under 56rem of table width the row stacks: one column, the header row hidden.
+const cell = 'px-2 py-3.5 align-top whitespace-normal @max-4xl:px-3.5 @max-4xl:py-1';
 
 function PageRow({ row: r, admin, onAction }: { row: Row; admin: boolean; onAction: (a: Action) => void }) {
   const url = r.live ?? r.onLiveTheme ?? r.preview;
@@ -218,18 +267,23 @@ function PageRow({ row: r, admin, onAction }: { row: Row; admin: boolean; onActi
   const type = r.kind === 'product' ? 'PDP' : 'Page';
   const actions = admin && (r.status === 'ready' || ((r.status === 'on-live-theme' || r.status === 'live') && r.pushId));
   return (
-    <TableRow className="hover:bg-transparent @max-3xl:grid @max-3xl:py-3">
+    <TableRow className="hover:bg-transparent @max-4xl:grid @max-4xl:py-3">
       <TableCell className={cn(cell, 'pl-3')}>
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-medium">{r.angle}</span>
-            <span className="hidden text-xs text-muted-foreground @max-3xl:inline">{type}</span>
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            {/* A theme page is named after its template ("membership cancellation"): capitalised, as Shopify lists pages. */}
+            <span className="font-medium">{r.source === 'theme' ? r.angle.charAt(0).toUpperCase() + r.angle.slice(1) : r.angle}</span>
+            <span className="text-xs text-muted-foreground">{type}</span>
           </div>
-          <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-            {r.by && <span>{r.by}</span>}
-            {r.at && <span>{ago(r.at)}</span>}
-            <Path className="text-xs">{r.suffix}</Path>
-          </p>
+          {(r.by || r.at) && (
+            <p className="text-xs text-muted-foreground">
+              {r.by}
+              {r.by && r.at && ' · '}
+              <When iso={r.at} />
+            </p>
+          )}
+          {/* The template as Shopify's theme editor and code editor name it. */}
+          <Path className="block text-xs">{`${r.kind}.${r.suffix}`}</Path>
           {r.problems.map((p) => (
             <p key={p} className="text-xs text-warn">
               {p}
@@ -238,13 +292,15 @@ function PageRow({ row: r, admin, onAction }: { row: Row; admin: boolean; onActi
           {r.report && <Report text={r.report} />}
         </div>
       </TableCell>
-      <TableCell className={cn(cell, '@max-3xl:hidden')}>{type}</TableCell>
       <TableCell className={cell}>
         {url ? (
           <div className="space-y-1">
-            <ExtLink href={url} className="text-sm">
-              {where}
-            </ExtLink>
+            <span className="flex items-center gap-0.5">
+              <ExtLink href={url} className="text-sm">
+                {where}
+              </ExtLink>
+              <CopyButton text={url} label={`Copy the ${where.toLowerCase()} link`} />
+            </span>
             <Path className="block truncate text-xs">{path}</Path>
           </div>
         ) : (
@@ -254,7 +310,7 @@ function PageRow({ row: r, admin, onAction }: { row: Row; admin: boolean; onActi
       <TableCell className={cell}>
         <Stage row={r} />
       </TableCell>
-      <TableCell className={cn(cell, '@max-3xl:hidden')}>
+      <TableCell className={cn(cell, '@max-4xl:hidden')}>
         <b className="text-[0.9375rem] opacity-40" title="Meta ads are not connected yet">
           –<span className="sr-only">not connected</span>
         </b>
@@ -265,24 +321,32 @@ function PageRow({ row: r, admin, onAction }: { row: Row; admin: boolean; onActi
             <span aria-hidden>{c.mark} </span>
             {c.word}
           </p>
-          <p className="text-[0.8125rem] text-muted-foreground">{r.checkout ? r.checkoutWhy : r.status === 'live' ? 'No test on record' : 'Tested when turned on'}</p>
+          {/* Only a test result gets a second line; "when" is said once, under the sync bar. */}
+          {r.checkout && (
+            <p className="line-clamp-2 text-[0.8125rem] text-muted-foreground" title={r.checkoutWhy || undefined}>
+              {r.checkout === 'pass' ? 'Add to cart reached checkout' : r.checkoutWhy}
+            </p>
+          )}
         </div>
       </TableCell>
       {admin && (
-        <TableCell className={cn(cell, 'pr-3', !actions && '@max-3xl:hidden')}>
-          <div className="flex flex-wrap justify-end gap-2 @max-3xl:justify-start @max-3xl:pt-2">
+        <TableCell className={cn(cell, 'pr-3', !actions && '@max-4xl:hidden')}>
+          <div className="flex flex-wrap justify-end gap-2 @max-4xl:justify-start @max-4xl:pt-2">
             {r.status === 'ready' && (
               <Button size="sm" variant="make" onClick={() => onAction({ kind: 'publish', row: r })}>
+                <UploadIcon aria-hidden />
                 Publish
               </Button>
             )}
             {r.status === 'on-live-theme' && r.pushId && (
               <Button size="sm" onClick={() => onAction({ kind: 'turn-on', row: r })}>
+                <PowerIcon aria-hidden />
                 Turn on
               </Button>
             )}
             {(r.status === 'on-live-theme' || r.status === 'live') && r.pushId && (
               <Button size="sm" variant="outline" onClick={() => onAction({ kind: 'undo', row: r })}>
+                <Undo2Icon aria-hidden />
                 Undo
               </Button>
             )}
