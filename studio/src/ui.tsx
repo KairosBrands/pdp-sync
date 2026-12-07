@@ -1,9 +1,9 @@
 // Pieces more than one page uses: page header, errors, links, the wizard's steps, a page's stage, skeleton summaries.
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { CircleAlertIcon, ExternalLinkIcon } from 'lucide-react';
+import { CheckIcon, CircleAlertIcon, CopyIcon, ExternalLinkIcon } from 'lucide-react';
 import type { Row, RunInfo, SkeletonInfo } from '../shared/types.ts';
-import { running } from './api.ts';
+import { ago, running } from './api.ts';
 import { cn } from '@/lib/utils';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 export function PageHeader({ title, description, children }: { title: string; description?: ReactNode; children?: ReactNode }) {
+  // The tab says which screen this is (and on a run, how the build stands).
+  useEffect(() => {
+    document.title = `${title} · PDP Studio`;
+  }, [title]);
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
       <div className="min-w-0 flex-[1_1_20rem] space-y-1.5">
@@ -37,6 +41,51 @@ export const ExtLink = ({ href, children, className }: { href: string; children:
     <ExternalLinkIcon className="size-3 shrink-0 translate-y-px opacity-60" aria-hidden />
   </a>
 );
+
+/** "3 hours ago", with the date and time on hover. */
+export const When = ({ iso }: { iso: string }) => {
+  const words = ago(iso);
+  return words ? (
+    <time dateTime={iso} title={new Date(iso).toLocaleString()}>
+      {words}
+    </time>
+  ) : null;
+};
+
+/** Copies a link; says "Copied" for a moment, or how to copy it by hand when the browser refuses. */
+export function CopyButton({ text, label }: { text: string; label: string }) {
+  const [said, setSaid] = useState('');
+  useEffect(() => {
+    if (!said) return;
+    const t = setTimeout(() => setSaid(''), 2500);
+    return () => clearTimeout(t);
+  }, [said]);
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        className="size-7 text-muted-foreground hover:text-foreground"
+        aria-label={label}
+        title={said || label}
+        onClick={() =>
+          Promise.resolve()
+            .then(() => navigator.clipboard.writeText(text))
+            .then(
+              () => setSaid('Copied'),
+              () => setSaid('The browser blocked copying: open the link and copy it from the address bar.'),
+            )
+        }
+      >
+        {said === 'Copied' ? <CheckIcon className="text-live" aria-hidden /> : <CopyIcon aria-hidden />}
+      </Button>
+      <span role="status" className="sr-only">
+        {said}
+      </span>
+    </>
+  );
+}
 
 /** A file name, handle or path. */
 export const Path = ({ children, className }: { children: ReactNode; className?: string }) => (

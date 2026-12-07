@@ -1,10 +1,10 @@
 // New PDP: skeleton → market + angle → brief → Generate (pdp-build.yml) → the build's progress → the staging URL.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, CopyIcon, ExternalLinkIcon, InfoIcon, Loader2Icon, SparklesIcon, UploadIcon } from 'lucide-react';
+import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, CopyIcon, ExternalLinkIcon, HistoryIcon, InfoIcon, Loader2Icon, SparklesIcon, UploadIcon } from 'lucide-react';
 import type { BuildInput, Library, RunDetail, SkeletonInfo, Started, StepState, StoreSummary } from '../shared/types.ts';
-import { api, running, useLoad } from './api.ts';
+import { ago, api, running, useLoad } from './api.ts';
 import { Report } from './Library.tsx';
 import { ExtLink, PageHeader, Path, Problem, SkeletonPreview, SkeletonSummary, Steps } from './ui.tsx';
 import { cn } from '@/lib/utils';
@@ -20,6 +20,21 @@ import { Textarea } from '@/components/ui/textarea';
 
 const TILES = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-3';
 const EMPTY: BuildInput = { skeleton: '', market: '', angle: '', who: '', point: '', offer: '', briefUrl: '', handle: '' };
+const draftKey = (store: string): string => `pdp-studio-draft-${store}`;
+
+/** The New PDP answers saved in this browser, so a reload or a click away loses nothing. Anything unreadable counts as none. */
+function readDraft(store: string): { d: BuildInput; step: number } | null {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(draftKey(store)) ?? 'null');
+    if (!v || typeof v !== 'object' || !('d' in v) || !v.d || typeof v.d !== 'object') return null;
+    const saved = v.d as Record<string, unknown>;
+    const d = Object.fromEntries(Object.keys(EMPTY).map((k) => [k, typeof saved[k] === 'string' ? saved[k] : ''])) as BuildInput;
+    const step = 'step' in v && (v.step === 2 || v.step === 3) ? v.step : 1;
+    return Object.values(d).some(Boolean) ? { d, step } : null;
+  } catch {
+    return null; // storage blocked or not JSON: start empty
+  }
+}
 
 /** A label, its control and an optional hint under it. */
 function Field({ id, label, hint, children, className }: { id: string; label: string; hint?: string; children: ReactNode; className?: string }) {
@@ -34,8 +49,10 @@ function Field({ id, label, hint, children, className }: { id: string; label: st
 
 export function NewPdp({ store }: { store: StoreSummary }) {
   const router = useRouter();
-  const [step, setStep] = useState(1);
-  const [d, setD] = useState<BuildInput>(EMPTY);
+  const [draft] = useState(() => readDraft(store.key));
+  const [step, setStep] = useState(draft?.step ?? 1);
+  const [d, setD] = useState<BuildInput>(draft?.d ?? EMPTY);
+  const [restored, setRestored] = useState(!!draft);
   const [preview, setPreview] = useState<SkeletonInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -44,12 +61,32 @@ export function NewPdp({ store }: { store: StoreSummary }) {
   const put = (k: keyof BuildInput, v: string): void => setD((x) => ({ ...x, [k]: v }));
   const set = (k: keyof BuildInput) => (e: { target: { value: string } }) => put(k, e.target.value);
   const skeleton = skeletons.data?.find((s) => s.id === d.skeleton) ?? null;
+  // A saved draft whose skeleton is gone starts again at the skeleton step.
+  if (step > 1 && skeletons.data && !skeleton) setStep(1);
+  useEffect(() => {
+    try {
+      if (Object.values(d).some(Boolean)) localStorage.setItem(draftKey(store.key), JSON.stringify({ d, step }));
+      else localStorage.removeItem(draftKey(store.key));
+    } catch {
+      // storage blocked: the answers are just not kept
+    }
+  }, [d, step, store.key]);
+  const startOver = (): void => {
+    setD(EMPTY);
+    setStep(1);
+    setRestored(false);
+  };
 
   const generate = async (): Promise<void> => {
     setSending(true);
     setError(null);
     try {
       const r = await api<Started>(`/stores/${store.key}/builds`, { body: { ...d, handle: d.handle.trim() } });
+      try {
+        localStorage.removeItem(draftKey(store.key));
+      } catch {
+        // storage blocked: nothing was kept
+      }
       router.push(r.run ? `/run/${r.run.id}` : '/');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -61,6 +98,15 @@ export function NewPdp({ store }: { store: StoreSummary }) {
     <div className="space-y-4">
       <PageHeader title="New PDP" description={`Claude builds it in ${store.name}'s staging theme. Nothing reaches shoppers until an admin publishes it.`} />
       <Steps on={step} />
+      {restored && (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" role="status">
+          <HistoryIcon className="size-4" aria-hidden />
+          Picked up where you left off. Your answers stay on this computer until you generate.
+          <Button type="button" size="xs" variant="outline" className="h-7 px-2.5" onClick={startOver}>
+            Start over
+          </Button>
+        </p>
+      )}
     </div>
   );
 
@@ -363,7 +409,10 @@ export function RunPage({ id }: { id: number }) {
   return (
     <div className="space-y-8">
       <div className="space-y-4">
-        <PageHeader title={stopped ? 'The build stopped' : r.what === 'build' ? 'Building your PDP' : 'Running in GitHub'} description={<Path>{r.target}</Path>} />
+        <PageHeader
+          title={stopped ? (r.what === 'build' ? 'The build stopped' : 'The run stopped') : r.state === 'succeeded' ? 'Done in GitHub' : r.state === 'waiting' ? 'Waiting for approval' : r.what === 'build' ? 'Building your PDP' : 'Running in GitHub'}
+          description={<Path>{r.target}</Path>}
+        />
         {r.what === 'build' && <Steps on={4} />}
       </div>
       <Card className="max-w-3xl">
@@ -389,17 +438,21 @@ export function RunPage({ id }: { id: number }) {
         </CardContent>
         <CardFooter className="flex-col items-start gap-4 border-t">
           <p className="text-sm text-muted-foreground">
-            {stopped
+            {stopped && r.what !== 'build'
+              ? 'It stopped before the end. Open the run to see why.'
+              : stopped
               ? savedStep?.state === 'done'
                 ? 'The page is in staging, but the check for live found problems. Open the run to see them.'
                 : 'Nothing reached staging. Open the run for the log; Generate again when it is fixed.'
-              : `${r.state === 'waiting' ? 'Waiting for approval in GitHub. ' : ''}Real builds take 1 to 3 hours. You can close this page; the page shows up in the library when it is ready.`}
+              : r.state === 'succeeded'
+                ? 'Finished. The library shows where the page stands now.'
+                : `${r.state === 'waiting' ? 'A reviewer approves it in GitHub first. ' : ''}Started ${ago(r.at)}. You can close this page: the library shows the page when it is ready.`}
           </p>
           <Problem text={run.error} />
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline">
               <a href={r.url} target="_blank" rel="noopener">
-                Open the run in GitHub
+                {r.state === 'waiting' ? 'Approve in GitHub' : 'Open the run in GitHub'}
                 <ExternalLinkIcon aria-hidden />
               </a>
             </Button>

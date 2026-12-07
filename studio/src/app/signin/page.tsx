@@ -1,7 +1,10 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { auth, signIn } from '../../auth.ts';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+
+export const metadata: Metadata = { title: 'Sign in · PDP Studio' };
 
 // Auth.js sends errors here as ?error=<type>.
 const WHY: Record<string, string> = {
