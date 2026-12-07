@@ -24,7 +24,7 @@ The API never writes to Shopify or to a repo itself. Every write is a GitHub Act
 | Docs upload | Off (put links in the brief). |
 | "Your PDP is live" + email | "Ready to review": the build lands in staging only. No email; the page shows up in the library. |
 | Stores: Add store / Connect with Shopify | Off: a store is `stores/<key>.json` with a `studio` part (below). |
-| Skeletons: Upload skeleton | Off: skeletons are listed in `stores/<key>.json`; the preview lists the template's sections from staging. |
+| Skeletons: Upload skeleton | Real (admins): from a live page link of the store (its template is found from the sections the page shows; `?view=<name>` picks one when several fit) or a template `.json` file whose sections are all in the theme. Starts `pdp-sync.yml` `skeleton`, which checks it again and commits `.pdp-studio/skeletons/<id>.json` (and, for a file, `templates/<kind>.skeleton-<id>.json`) to staging. Nothing goes to live; no deploy needed. Removing an uploaded skeleton: delete its file in staging. |
 | Team: Invite by email, store checkboxes | Read-only: the team is the `TEAM` environment variable on Vercel. |
 | (not in the mock) | Admin buttons per row: Publish (push to the live theme), Turn on (publish to a product or page), Undo (rollback). |
 
@@ -85,7 +85,7 @@ Never set `DEV_USER` on Vercel. It only works under `npm run dev` on localhost a
 
 ### A store in the Studio
 
-`stores/<key>.json` gets a `studio` part (Ripping's is the example): `brand`, `checkout`, `bundles`, `products` (handles a product page can be shown on, first = default), `previewPage` (a live page that previews page templates through `?view=`), `brandBrain` (`brands/<name>` or `null`) and `skeletons` (`id`, `name`, `for`, `template`, `example`). The Studio bundles `stores/*.json` at build time (one import per store in `studio/server/stores.ts`), so a store change needs a deploy.
+`stores/<key>.json` gets a `studio` part (Ripping's is the example): `brand`, `checkout`, `bundles`, `products` (handles a product page can be shown on, first = default), `previewPage` (a live page that previews page templates through `?view=`), `brandBrain` (`brands/<name>` or `null`) and `skeletons` (`id`, `name`, `for`, `template`, `example`). Skeletons uploaded in the Studio live in staging (`.pdp-studio/skeletons/`) and come after these; an upload never replaces one with the same id. The Studio bundles `stores/*.json` at build time (one import per store in `studio/server/stores.ts`), so a store change needs a deploy.
 
 ## Run it locally
 

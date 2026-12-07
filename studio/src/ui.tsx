@@ -83,7 +83,7 @@ export function Steps({ on }: { on: number }) {
 
 // --- a page's stage: staging → live theme → live -------------------------------------------------------------------
 
-export const RUN_WORD: Record<RunInfo['what'], string> = { build: 'build', push: 'publish', publish: 'turn on', rollback: 'undo', pull: 'copy of live', status: 'status check' };
+export const RUN_WORD: Record<RunInfo['what'], string> = { build: 'build', push: 'publish', publish: 'turn on', rollback: 'undo', pull: 'copy of live', status: 'status check', skeleton: 'skeleton upload' };
 
 /** The mock's chips: green when live, amber while a draft, red when it failed, navy in between. */
 const CHIP = {

@@ -128,7 +128,7 @@ jobs:
           REQUEST: ${{ inputs.request }}
         run: |
           mkdir -p out
-          node app/src/cli.ts build-prompt --store "$STORE" --template "$TEMPLATE" --skeleton "$SKELETON" --request "$REQUEST" --brand-brain ../brand-brain --out ../out > prompt.md
+          node app/src/cli.ts build-prompt --store "$STORE" --template "$TEMPLATE" --skeleton "$SKELETON" --request "$REQUEST" --brand-brain ../brand-brain --out ../out --staging staging > prompt.md
           cat prompt.md
       - name: 2. Research and write the page with Claude
         working-directory: staging

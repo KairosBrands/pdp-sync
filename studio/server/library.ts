@@ -1,6 +1,6 @@
 // The library and the run pages, worked out from what the API read: staging's files and pdp-sync's records (one
 // GraphQL read) and the two workflows' runs. Pure, so server/library.test.ts covers it without GitHub.
-import { parseStudio, type Studio } from '../../src/studio-form.ts';
+import { mergeSkeletons, parseSkeleton, parseStudio, SKELETON_TEMPLATE, type Skeleton, type Studio } from '../../src/studio-form.ts';
 import { BUILD_STEPS, type Checkout, type Kind, type Library, type Row, type RunDetail, type RunInfo, type RunState, type RunWhat, type Status, type StepState } from '../shared/types.ts';
 
 export type StoreFacts = {
@@ -24,8 +24,12 @@ export type GhJob = { name: string; status: string; conclusion: string | null; s
 export type StagingRead = {
   lock: string | null;
   templates: string[];
+  /** File names in sections/ */
+  sections: string[];
   notes: Record<string, string | null>;
   records: Record<string, string | null>;
+  /** .pdp-studio/skeletons/: the skeletons added in the Studio */
+  skeletons: Record<string, string | null>;
 };
 
 /** One stores/<key>.json, checked: the facts the library, the previews and the workflows need. */
@@ -46,7 +50,7 @@ export function parseStore(key: string, raw: unknown): StoreFacts {
 }
 
 const ALTERNATE = /^templates\/(product|page)\.([\w-]+)\.json$/;
-const WHAT: readonly RunWhat[] = ['build', 'push', 'publish', 'rollback', 'pull', 'status'];
+const WHAT: readonly RunWhat[] = ['build', 'push', 'publish', 'rollback', 'pull', 'status', 'skeleton'];
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -95,6 +99,50 @@ export function sectionsOf(json: string): string[] {
     });
   } catch {
     return [];
+  }
+}
+
+/** The store file's skeletons, then the ones added in the Studio (staging's .pdp-studio/skeletons/). */
+export const skeletonsFor = (store: StoreFacts, read: StagingRead): Skeleton[] =>
+  mergeSkeletons(store.studio.skeletons, Object.values(read.skeletons).map((t) => (t ? parseSkeleton(t) : null)));
+
+/** The section ids a storefront page shows: Shopify wraps each section of a JSON template in id="shopify-section-template--<n>__<id>". */
+export const sectionIdsOf = (html: string): Set<string> => new Set([...html.matchAll(/id="shopify-section-template--\d+__([\w-]+)"/g)].map((m) => m[1] ?? ''));
+
+/**
+ * Which template a live page uses, from the section ids it shows. A template matches when it holds every one of them;
+ * one whose shown (not disabled) sections are exactly those wins over the rest. A page built from a skeleton has the
+ * skeleton's sections, so several can still fit: then the one named after the page's handle (as the Studio names them).
+ * Still several: ambiguous, and the person adds ?view=<name> to the link.
+ */
+export function templateForPage(ids: ReadonlySet<string>, texts: Record<string, string | null>, handle = ''): { template: string | null; candidates: string[] } {
+  const fits: { template: string; exact: boolean }[] = [];
+  for (const [template, text] of Object.entries(texts)) {
+    if (!text || !ids.size) continue;
+    try {
+      const t: unknown = JSON.parse(text.replace(/^\s*\/\*[\s\S]*?\*\/\s*/, ''));
+      if (!isObj(t) || !isObj(t.sections)) continue;
+      const all = t.sections;
+      const shown = Object.keys(all).filter((k) => !(isObj(all[k]) && all[k].disabled === true));
+      if ([...ids].every((id) => id in all)) fits.push({ template, exact: shown.length === ids.size && shown.every((k) => ids.has(k)) });
+    } catch {
+      continue; // ponytail: a template that is not JSON is not the one the page uses
+    }
+  }
+  const best = fits.some((f) => f.exact) ? fits.filter((f) => f.exact) : fits;
+  const named = best.filter((f) => handle && f.template.endsWith(`.${handle}.json`));
+  const one = best.length === 1 ? best[0] : named.length === 1 ? named[0] : undefined;
+  return { template: one?.template ?? null, candidates: best.map((f) => f.template).sort() };
+}
+
+/** The section types a template uses (for "is every section in this theme?"); null when it is not a template. */
+export function sectionTypesOf(json: string): string[] | null {
+  try {
+    const t: unknown = JSON.parse(json.replace(/^\s*\/\*[\s\S]*?\*\/\s*/, ''));
+    if (!isObj(t) || !isObj(t.sections) || !Array.isArray(t.order) || !Object.keys(t.sections).length) return null;
+    return [...new Set(Object.values(t.sections).map((s) => (isObj(s) ? str(s.type) : '')))];
+  } catch {
+    return null;
   }
 }
 
@@ -185,7 +233,7 @@ export function buildLibrary(store: StoreFacts, read: StagingRead, runs: RunInfo
 
   const templates = new Set<string>([...notes.keys(), ...records.keys()]);
   for (const r of runs) if (r.what === 'build' && ALTERNATE.test(r.target)) templates.add(r.target);
-  if (lock) for (const t of inStaging) if (ALTERNATE.test(t)) templates.add(t);
+  if (lock) for (const t of inStaging) if (ALTERNATE.test(t) && !SKELETON_TEMPLATE.test(t)) templates.add(t);
 
   const { domain, stagingThemeId } = store;
   const { products, previewPage } = store.studio;

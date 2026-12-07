@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPrompt, checkLanding, checkTemplate, parseChanges, parseRequest, templateParts, type Studio } from './studio.ts';
+import { buildPrompt, checkLanding, checkTemplate, missingSections, parseChanges, parseRequest, parseSkeletonUpload, templateParts, type Studio } from './studio.ts';
 import type { Store } from './staging.ts';
 
 const existing = new Set(['templates/product.json', 'sections/main-product.liquid', 'assets/base.css']);
@@ -77,4 +77,26 @@ test('studio prompt: the rules come with the request, never instead of it', () =
   assert.match(p, /named knee-stairs-<something>/);
   assert.match(p, /No store access of any kind/);
   assert.match(p, /has no folder in brand-brain/);
+});
+
+test('studio skeleton upload: checked, cleaned, and a file always becomes templates/<kind>.skeleton-<id>.json', () => {
+  const up = (o: object): string => JSON.stringify({ id: 'story', name: ' Story‮ page ', for: 'Advertorials', template: 'templates/page.skeleton-story.json', example: 'https://shop.example/pages/x', by: 'kyle@x.com', file: 'H4sIAAAA', ...o });
+  const s = parseSkeletonUpload(up({}));
+  assert.equal(s.name, 'Story page');
+  assert.equal(s.file, 'H4sIAAAA');
+  assert.equal(parseSkeletonUpload(up({ file: '', template: 'templates/page.knee-sleeve-reasons.json' })).template, 'templates/page.knee-sleeve-reasons.json');
+  assert.throws(() => parseSkeletonUpload(up({ template: 'templates/page.other.json' })), /skeleton-story/);
+  assert.throws(() => parseSkeletonUpload(up({ template: 'templates/product.json' })), /skeleton-story/);
+  assert.throws(() => parseSkeletonUpload(up({ file: 'not base64!' })), /base64/);
+  assert.throws(() => parseSkeletonUpload(up({ file: '', template: 'templates/collection.json' })), /not valid/);
+  assert.throws(() => parseSkeletonUpload(up({ id: 'Story' })), /not valid/);
+  assert.throws(() => parseSkeletonUpload(up({ name: 'x'.repeat(61) })), /longer than 60/);
+  assert.throws(() => parseSkeletonUpload(up({ example: 'http://shop.example' })), /not valid/);
+  assert.throws(() => parseSkeletonUpload(up({ by: '' })), /by: required/);
+});
+
+test('studio skeleton upload: every section the template uses must be in the theme', () => {
+  const t = '/* auto */ {"sections":{"a":{"type":"story-hero"},"b":{"type":"main-page"},"c":{"type":"shopify://apps/x/blocks/y"}},"order":["a","b","c"]}';
+  assert.deepEqual(missingSections(t, (p) => p === 'sections/main-page.liquid'), ['section "a" is a "story-hero", and this theme has no sections/story-hero.liquid']);
+  assert.deepEqual(missingSections(t, () => true), []);
 });

@@ -21,7 +21,7 @@ export type Me = { email: string; name: string; role: Role; stores: StoreSummary
 
 export type SkeletonInfo = { id: string; name: string; for: string; template: string; example: string; kind: Kind; sections: string[] };
 
-export type RunWhat = 'build' | 'push' | 'publish' | 'rollback' | 'pull' | 'status';
+export type RunWhat = 'build' | 'push' | 'publish' | 'rollback' | 'pull' | 'status' | 'skeleton';
 export type RunState = 'queued' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled';
 /** A GitHub Actions run of pdp-build.yml or pdp-sync.yml, read from its title: "<what> · <store> · <target>". */
 export type RunInfo = { id: number; store: string; what: RunWhat; target: string; state: RunState; url: string; at: string };
@@ -59,6 +59,8 @@ export type Row = {
 
 export type Library = { store: string; liveCopiedAt: string | null; pull: RunInfo | null; rows: Row[]; problems: string[] };
 
+/** Skeletons › Upload: a live page's link, or a template file (its text) and whether it is a product page or a page. */
+export type SkeletonInput = { name: string; for: string } & ({ url: string } | { file: string; kind: Kind });
 export type BuildInput = { skeleton: string; market: string; angle: string; who: string; point: string; offer: string; briefUrl: string; handle: string };
 export type Started = { run: RunInfo | null; template: string | null };
 
