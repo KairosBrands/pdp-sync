@@ -20,7 +20,8 @@ import { Textarea } from '@/components/ui/textarea';
 
 const TILES = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-3';
 const EMPTY: BuildInput = { skeleton: '', market: '', angle: '', who: '', point: '', offer: '', briefUrl: '', handle: '' };
-const draftKey = (store: string): string => `pdp-studio-draft-${store}`;
+export const DRAFT_PREFIX = 'pdp-studio-draft-';
+const draftKey = (store: string): string => DRAFT_PREFIX + store;
 
 /** The New PDP answers saved in this browser, so a reload or a click away loses nothing. Anything unreadable counts as none. */
 function readDraft(store: string): { d: BuildInput; step: number } | null {
