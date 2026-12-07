@@ -21,7 +21,7 @@ export function StoresPage({ me }: { me: Me }) {
         <Soon label="Add store" why="Not connected yet" icon={<PlusIcon aria-hidden />} />
       </PageHeader>
       <div className="overflow-hidden rounded-xl border bg-card px-1.5">
-        <Table>
+        <Table className="min-w-[48rem] [&_td]:min-w-32">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className={head}>Store</TableHead>

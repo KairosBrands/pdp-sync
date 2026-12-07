@@ -40,24 +40,26 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
           <>
             <p>{data ? `${rows.length} ${rows.length === 1 ? 'page' : 'pages'} across ${markets.length} ${markets.length === 1 ? 'market' : 'markets'}. Check here before making a new one.` : `Reading ${store.name}'s staging theme…`}</p>
             {/* The mock's sync bar. */}
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[0.8125rem] text-foreground">
-              <span className="inline-flex items-center gap-1.5">
-                <RefreshCwIcon className={cn('size-3.5', copying && 'motion-safe:animate-spin')} aria-hidden />
-                {copying ? 'Copying live into staging now' : data?.liveCopiedAt ? `Live copied into staging ${ago(data.liveCopiedAt)}` : data ? 'Live not copied into staging yet' : '…'}
-              </span>
-              <span>
-                <b className="text-[0.9375rem] opacity-40">–</b> ads running <span className="text-muted-foreground">(not connected)</span>
+            <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2.5 text-[0.8125rem] text-foreground">
+              <span className="inline-flex flex-wrap items-center gap-x-2.5 gap-y-2">
+                <span className="inline-flex items-center gap-1.5">
+                  <RefreshCwIcon className={cn('size-3.5', copying && 'motion-safe:animate-spin')} aria-hidden />
+                  {copying ? 'Copying live into staging now' : data?.liveCopiedAt ? `Live copied into staging ${ago(data.liveCopiedAt)}` : data ? 'Live not copied into staging yet' : '…'}
+                </span>
+                {admin && (
+                  <Button size="xs" className="h-7 px-2.5" disabled={!data || copying} onClick={() => setAction({ kind: 'pull' })}>
+                    Bring live into staging
+                  </Button>
+                )}
               </span>
               <span>
                 <b className="text-[0.9375rem] tabular-nums">{data ? `${liveRows.filter((r) => r.checkout === 'pass').length}/${liveRows.length}` : '…'}</b> live pages firing to checkout
               </span>
-              {admin && (
-                <Button size="xs" className="h-7 px-2.5" disabled={!data || copying} onClick={() => setAction({ kind: 'pull' })}>
-                  Bring live into staging
-                </Button>
-              )}
-              <span className="basis-full text-muted-foreground">Every build copies live into staging first. Checkout is an add to cart → checkout test, run at Turn on. Ads need Meta connected (not built yet).</span>
+              <span>
+                <b className="text-[0.9375rem] opacity-40">–</b> ads running <span className="text-muted-foreground">(not connected)</span>
+              </span>
             </div>
+            <p className="mt-2 max-w-[70ch] text-[0.8125rem] text-muted-foreground">Every build copies live into staging first. Checkout is an add to cart → checkout test, run at Turn on. Ads need Meta connected (not built yet).</p>
           </>
         }
       >
@@ -124,16 +126,16 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
             </div>
             <div className="@container overflow-hidden rounded-xl border bg-card px-1.5">
               <Table className="table-fixed">
-                <TableHeader className="@max-3xl:hidden">
+                {/* The short columns get fixed widths that fit their header and content; page and URL share the rest. */}
+                <TableHeader className="@max-4xl:hidden">
                   <TableRow className="hover:bg-transparent">
-                    <TableHead className="w-[22%] pl-3">Angle / page</TableHead>
-                    <TableHead className="w-[6%]">Type</TableHead>
+                    <TableHead className="w-[24%] pl-3">Angle / page</TableHead>
                     <TableHead>URL</TableHead>
-                    <TableHead className="w-[14%]">Status</TableHead>
-                    <TableHead className="w-[8%]">Ads running</TableHead>
-                    <TableHead className="w-[15%]">Checkout</TableHead>
+                    <TableHead className="w-32">Status</TableHead>
+                    <TableHead className="w-24">Ads running</TableHead>
+                    <TableHead className="w-36">Checkout</TableHead>
                     {admin && (
-                      <TableHead className="w-[15%] pr-3">
+                      <TableHead className="w-42 pr-3">
                         <span className="sr-only">Actions</span>
                       </TableHead>
                     )}
@@ -206,8 +208,8 @@ const CHECKOUT = {
   none: { mark: '○', word: 'Not tested', tone: 'text-warn' },
 } as const;
 
-// Under 48rem of table width the row stacks: one column, the header row hidden.
-const cell = 'px-2 py-3 align-top whitespace-normal @max-3xl:px-3.5 @max-3xl:py-1';
+// Under 56rem of table width the row stacks: one column, the header row hidden.
+const cell = 'px-2 py-3.5 align-top whitespace-normal @max-4xl:px-3.5 @max-4xl:py-1';
 
 function PageRow({ row: r, admin, onAction }: { row: Row; admin: boolean; onAction: (a: Action) => void }) {
   const url = r.live ?? r.onLiveTheme ?? r.preview;
@@ -218,18 +220,15 @@ function PageRow({ row: r, admin, onAction }: { row: Row; admin: boolean; onActi
   const type = r.kind === 'product' ? 'PDP' : 'Page';
   const actions = admin && (r.status === 'ready' || ((r.status === 'on-live-theme' || r.status === 'live') && r.pushId));
   return (
-    <TableRow className="hover:bg-transparent @max-3xl:grid @max-3xl:py-3">
+    <TableRow className="hover:bg-transparent @max-4xl:grid @max-4xl:py-3">
       <TableCell className={cn(cell, 'pl-3')}>
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="font-medium">{r.angle}</span>
-            <span className="hidden text-xs text-muted-foreground @max-3xl:inline">{type}</span>
+            <span className="text-xs text-muted-foreground">{type}</span>
           </div>
-          <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-            {r.by && <span>{r.by}</span>}
-            {r.at && <span>{ago(r.at)}</span>}
-            <Path className="text-xs">{r.suffix}</Path>
-          </p>
+          {(r.by || r.at) && <p className="text-xs text-muted-foreground">{[r.by, ago(r.at)].filter(Boolean).join(' · ')}</p>}
+          <Path className="block text-xs">{r.suffix}</Path>
           {r.problems.map((p) => (
             <p key={p} className="text-xs text-warn">
               {p}
@@ -238,7 +237,6 @@ function PageRow({ row: r, admin, onAction }: { row: Row; admin: boolean; onActi
           {r.report && <Report text={r.report} />}
         </div>
       </TableCell>
-      <TableCell className={cn(cell, '@max-3xl:hidden')}>{type}</TableCell>
       <TableCell className={cell}>
         {url ? (
           <div className="space-y-1">
@@ -254,7 +252,7 @@ function PageRow({ row: r, admin, onAction }: { row: Row; admin: boolean; onActi
       <TableCell className={cell}>
         <Stage row={r} />
       </TableCell>
-      <TableCell className={cn(cell, '@max-3xl:hidden')}>
+      <TableCell className={cn(cell, '@max-4xl:hidden')}>
         <b className="text-[0.9375rem] opacity-40" title="Meta ads are not connected yet">
           –<span className="sr-only">not connected</span>
         </b>
@@ -265,12 +263,14 @@ function PageRow({ row: r, admin, onAction }: { row: Row; admin: boolean; onActi
             <span aria-hidden>{c.mark} </span>
             {c.word}
           </p>
-          <p className="text-[0.8125rem] text-muted-foreground">{r.checkout ? r.checkoutWhy : r.status === 'live' ? 'No test on record' : 'Tested when turned on'}</p>
+          <p className="line-clamp-2 text-[0.8125rem] text-muted-foreground" title={r.checkoutWhy || undefined}>
+            {r.checkout === 'pass' ? 'Add to cart reached checkout' : r.checkout ? r.checkoutWhy : r.status === 'live' ? 'No test on record' : 'Tested at Turn on'}
+          </p>
         </div>
       </TableCell>
       {admin && (
-        <TableCell className={cn(cell, 'pr-3', !actions && '@max-3xl:hidden')}>
-          <div className="flex flex-wrap justify-end gap-2 @max-3xl:justify-start @max-3xl:pt-2">
+        <TableCell className={cn(cell, 'pr-3', !actions && '@max-4xl:hidden')}>
+          <div className="flex flex-wrap justify-end gap-2 @max-4xl:justify-start @max-4xl:pt-2">
             {r.status === 'ready' && (
               <Button size="sm" variant="make" onClick={() => onAction({ kind: 'publish', row: r })}>
                 Publish
