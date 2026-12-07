@@ -7,6 +7,15 @@
    buttons and fields 10px. The mock's orange and greens are one step deeper where text sits on them, for AA contrast.
    Dark mode follows the system setting (Tailwind's default `dark:` variant is the prefers-color-scheme query). */
 
+/* dark: utilities follow the system setting, except when someone picked the White background (then it is all light). */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-page="white"]) *) {
+      @slot;
+    }
+  }
+}
+
 @theme inline {
   /* next/font sets --font-poppins and --font-inter on <html> (src/app/layout.tsx). */
   --font-heading: var(--font-poppins), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
@@ -16,6 +25,11 @@
   --color-make-foreground: var(--make-foreground);
   --color-live: var(--live);
   --color-warn: var(--warn);
+  --color-busy: var(--busy);
+  --color-good-soft: var(--good-soft);
+  --color-needs-soft: var(--needs-soft);
+  --color-busy-soft: var(--busy-soft);
+  --color-bad-soft: var(--bad-soft);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -51,8 +65,10 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* The light tokens, also put back on the white surfaces that sit on the navy page (below). */
+/* The light tokens, also put back on the white surfaces that sit on the navy page (below). With the White background
+   picked (data-page on <html>, set in src/app/layout.tsx and the sidebar) they win over dark mode too. */
 :root,
+:root[data-page="white"],
 .navy-page :is(.bg-card, [data-slot="card"], [data-slot="alert"]) {
   color-scheme: light;
   --radius: 0.625rem;
@@ -79,6 +95,12 @@
   --make-foreground: #ffffff;
   --live: #11794f;
   --warn: #8f5c0f;
+  /* What each colour means, and the solid tints behind it (solid, so they read on the navy page too). */
+  --busy: #1f4fbf;
+  --good-soft: #e6f4ec;
+  --needs-soft: #fcf1dc;
+  --busy-soft: #e7edfb;
+  --bad-soft: #fbe9e7;
   --sidebar: #1d2875;
   --sidebar-foreground: #c8cef8;
   --sidebar-primary: #ffffff;
@@ -115,6 +137,11 @@
     --make-foreground: #1a0a03;
     --live: #4cc38a;
     --warn: #e3a646;
+    --busy: #8fb0ff;
+    --good-soft: #10291f;
+    --needs-soft: #2c2210;
+    --busy-soft: #16224d;
+    --bad-soft: #321619;
     --sidebar: #1d2875;
     --sidebar-foreground: #c8cef8;
     --sidebar-primary: #ffffff;
@@ -126,8 +153,12 @@
   }
 }
 
-/* The page area is the sidebar's navy, with white words and white buttons. Tables, cards, tiles and alerts on it keep
-   the tokens above, so everything inside them looks as before; dialogs and menus open outside it. */
+:root[data-page="white"] {
+  --background: #ffffff;
+}
+
+/* The Navy background: the page area is the sidebar's navy, with white words and white buttons. Tables, cards, tiles
+   and alerts on it keep the tokens above, so everything inside them looks as before; dialogs and menus open outside it. */
 body:has(.navy-page) {
   background-color: var(--sidebar);
 }

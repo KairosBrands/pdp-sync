@@ -41,6 +41,9 @@ const ADMIN: readonly Item[] = [
   ['/team', 'Team', UsersIcon],
 ];
 const STORE_KEY = 'pdp-studio-store';
+// The page background, per person: kept in their browser (src/app/layout.tsx reads it before the first paint).
+const PAGE_KEY = 'pdp-studio-page';
+type Page = 'white' | 'navy';
 
 type Studio = { me: Me; store: StoreSummary };
 const StudioContext = createContext<Studio | null>(null);
@@ -70,6 +73,16 @@ export function Shell({ children }: { children: ReactNode }) {
   const pick = (key: string): void => {
     localStorage.setItem(STORE_KEY, key);
     setStoreKey(key);
+  };
+  const [page, setPage] = useState<Page>(() => (typeof document !== 'undefined' && document.documentElement.dataset.page === 'white' ? 'white' : 'navy'));
+  const paint = (p: Page): void => {
+    document.documentElement.dataset.page = p;
+    try {
+      localStorage.setItem(PAGE_KEY, p);
+    } catch {
+      // storage blocked: the choice lasts until the tab closes
+    }
+    setPage(p);
   };
 
   if (!me.data)
@@ -140,6 +153,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   </p>
                 </div>
               </div>
+              <Background value={page} onChange={paint} />
               <SignOut>
                 <button type="submit" className="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 font-semibold text-[#ffb39b] hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none">
                   <LogOutIcon className="size-4" aria-hidden />
@@ -155,7 +169,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </SidebarFooter>
           <SidebarRail />
         </Sidebar>
-        <SidebarInset className="navy-page">
+        <SidebarInset className={page === 'navy' ? 'navy-page' : undefined}>
           <header className="sticky top-0 z-10 flex h-14 items-center gap-2 bg-sidebar px-3 text-sidebar-foreground md:hidden">
             <SidebarTrigger className="size-10 text-white hover:bg-sidebar-accent hover:text-white" />
             <span className="font-heading text-lg font-bold text-white">PDP Studio</span>
@@ -189,6 +203,30 @@ function Nav({ label, items, current }: { label?: string; items: readonly Item[]
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>
+  );
+}
+
+/** Navy (the default) or White behind the pages: two buttons, the picked one pressed. Only this person's browser changes. */
+function Background({ value, onChange }: { value: Page; onChange: (p: Page) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-2 px-2 py-1.5">
+      <span id="bg-label" className="text-xs">
+        Background
+      </span>
+      <div role="group" aria-labelledby="bg-label" className="inline-flex rounded-md bg-sidebar-accent p-0.5">
+        {(['navy', 'white'] as const).map((p) => (
+          <button
+            key={p}
+            type="button"
+            aria-pressed={value === p}
+            onClick={() => onChange(p)}
+            className="cursor-pointer rounded-[5px] px-2.5 py-1 text-xs font-semibold text-sidebar-foreground hover:text-white focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none aria-pressed:bg-white aria-pressed:text-sidebar"
+          >
+            {p === 'white' ? 'White' : 'Navy'}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

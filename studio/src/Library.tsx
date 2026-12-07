@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { CircleCheckIcon, InfoIcon, MegaphoneIcon, PlusIcon, PowerIcon, RefreshCwIcon, SearchIcon, ShoppingCartIcon, TriangleAlertIcon, Undo2Icon, UploadIcon } from 'lucide-react';
 import type { Library, Me, Row, RunInfo, Started, StoreSummary } from '../shared/types.ts';
 import { api, running, useLoad } from './api.ts';
-import { CopyButton, ExtLink, PageHeader, Path, Problem, RUN_WORD, Stage, When } from './ui.tsx';
+import { Chip, CopyButton, ExtLink, Legend, PageHeader, Path, Problem, RUN_WORD, Stage, When } from './ui.tsx';
 import { cn } from '@/lib/utils';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -76,6 +76,9 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
               </span>
             </div>
             <p className="mt-2 max-w-[70ch] text-[0.8125rem] text-muted-foreground">Every build copies live into staging first. Checkout is tested when a page is turned on.</p>
+            <div className="mt-3 text-foreground">
+              <Legend />
+            </div>
           </>
         }
       >
@@ -90,8 +93,8 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
       {(startedRun || lib.error || data?.problems.length || (data && !data.liveCopiedAt)) && (
         <div className="space-y-3">
           {startedRun && (
-            <Alert>
-              <CircleCheckIcon className="text-live" aria-hidden />
+            <Alert variant="good">
+              <CircleCheckIcon aria-hidden />
               <AlertTitle>The {RUN_WORD[startedRun.what]} has started in GitHub.</AlertTitle>
               <AlertDescription>
                 <p>
@@ -103,8 +106,8 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
           )}
           <Problem text={lib.error} />
           {data?.problems.length ? (
-            <Alert>
-              <TriangleAlertIcon className="text-warn" aria-hidden />
+            <Alert variant="needs">
+              <TriangleAlertIcon aria-hidden />
               <AlertTitle>Some records could not be read</AlertTitle>
               <AlertDescription>
                 <ul className="list-disc space-y-1 pl-4">
@@ -137,8 +140,8 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
               onChange={(e) => setFind(e.target.value)}
               onKeyDown={(e) => e.key === 'Escape' && setFind('')}
               aria-label="Find a page"
-              placeholder="Find a page: angle, market, template or URL"
-              className="border-transparent bg-white pl-9 text-sidebar placeholder:text-[#5b6283]"
+              placeholder="Find a page by name, market or URL"
+              className="border-input bg-white pl-9 text-sidebar placeholder:text-[#5b6283]"
             />
           </div>
           {words.length > 0 && (
@@ -252,7 +255,7 @@ const CHECKOUT = {
   pass: { mark: '●', word: 'Firing', tone: 'text-live' },
   fail: { mark: '○', word: 'Broken', tone: 'text-destructive' },
   unconfirmed: { mark: '○', word: 'Unconfirmed', tone: 'text-warn' },
-  none: { mark: '○', word: 'Not tested', tone: 'text-warn' },
+  none: { mark: '○', word: 'Not tested', tone: 'text-muted-foreground' },
 } as const;
 
 // Under 56rem of table width the row stacks: one column, the header row hidden.
@@ -270,10 +273,12 @@ function PageRow({ row: r, admin, onAction }: { row: Row; admin: boolean; onActi
     <TableRow className="hover:bg-transparent @max-4xl:grid @max-4xl:py-3">
       <TableCell className={cn(cell, 'pl-3')}>
         <div className="space-y-1">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {/* A theme page is named after its template ("membership cancellation"): capitalised, as Shopify lists pages. */}
-            <span className="font-medium">{r.source === 'theme' ? r.angle.charAt(0).toUpperCase() + r.angle.slice(1) : r.angle}</span>
-            <span className="text-xs text-muted-foreground">{type}</span>
+            <span className="font-heading text-[1.0625rem] leading-snug font-semibold">{r.source === 'theme' ? r.angle.charAt(0).toUpperCase() + r.angle.slice(1) : r.angle}</span>
+            <Chip tone="plain" className="px-2 py-px text-[0.6875rem]">
+              {type}
+            </Chip>
           </div>
           {(r.by || r.at) && (
             <p className="text-xs text-muted-foreground">
@@ -296,7 +301,7 @@ function PageRow({ row: r, admin, onAction }: { row: Row; admin: boolean; onActi
         {url ? (
           <div className="space-y-1">
             <span className="flex items-center gap-0.5">
-              <ExtLink href={url} className="text-sm">
+              <ExtLink href={url} className="text-sm font-medium">
                 {where}
               </ExtLink>
               <CopyButton text={url} label={`Copy the ${where.toLowerCase()} link`} />
@@ -360,7 +365,7 @@ function PageRow({ row: r, admin, onAction }: { row: Row; admin: boolean; onActi
 export function Report({ text }: { text: string }) {
   return (
     <Collapsible className="pt-1">
-      <CollapsibleTrigger className="text-xs font-semibold text-make underline-offset-4 hover:underline data-[state=open]:text-foreground">What Claude did</CollapsibleTrigger>
+      <CollapsibleTrigger className="text-xs font-semibold text-muted-foreground underline underline-offset-4 hover:text-foreground data-[state=open]:text-foreground">What Claude did</CollapsibleTrigger>
       <CollapsibleContent>
         <p className="mt-2 max-h-96 overflow-auto rounded-lg border bg-muted/40 p-3 text-[0.8125rem] leading-relaxed whitespace-pre-wrap">{text}</p>
       </CollapsibleContent>

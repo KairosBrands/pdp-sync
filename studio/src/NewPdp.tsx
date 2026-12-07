@@ -200,7 +200,7 @@ export function NewPdp({ store }: { store: StoreSummary }) {
               </Field>
               <div aria-live="polite" className="sm:col-span-2 empty:hidden">
                 {hit && (
-                  <Alert>
+                  <Alert variant="needs">
                     <InfoIcon aria-hidden />
                     <AlertTitle>A page like this exists: {hit.angle}</AlertTitle>
                     <AlertDescription>
@@ -308,10 +308,10 @@ export function NewPdp({ store }: { store: StoreSummary }) {
   );
 }
 
-// The mock's progress dots: green when done, orange pulsing while running.
+// Progress dots in the Studio's colours: green when done, blue pulsing while running, red where it stopped.
 const STEP_DOT: Record<StepState, { dot: string; word: string }> = {
   done: { dot: 'bg-live', word: 'Done' },
-  running: { dot: 'bg-make motion-safe:animate-pulse', word: 'Running…' },
+  running: { dot: 'bg-busy motion-safe:animate-pulse', word: 'Running…' },
   failed: { dot: 'bg-destructive', word: 'Stopped here' },
   skipped: { dot: 'bg-border', word: 'Skipped' },
   pending: { dot: 'bg-border', word: '' },
@@ -430,7 +430,7 @@ export function RunPage({ id }: { id: number }) {
             })}
             {!r.steps.length && (
               <li className="flex items-center gap-2.5 text-muted-foreground">
-                <span aria-hidden className="size-3 shrink-0 rounded-full bg-make motion-safe:animate-pulse" />
+                <span aria-hidden className="size-3 shrink-0 rounded-full bg-busy motion-safe:animate-pulse" />
                 Waiting for GitHub to start…
               </li>
             )}
