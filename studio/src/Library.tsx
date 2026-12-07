@@ -224,11 +224,13 @@ function PageRow({ row: r, admin, onAction }: { row: Row; admin: boolean; onActi
       <TableCell className={cn(cell, 'pl-3')}>
         <div className="space-y-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="font-medium">{r.angle}</span>
+            {/* A theme page is named after its template ("membership cancellation"): capitalised, as Shopify lists pages. */}
+            <span className="font-medium">{r.source === 'theme' ? r.angle.charAt(0).toUpperCase() + r.angle.slice(1) : r.angle}</span>
             <span className="text-xs text-muted-foreground">{type}</span>
           </div>
           {(r.by || r.at) && <p className="text-xs text-muted-foreground">{[r.by, ago(r.at)].filter(Boolean).join(' · ')}</p>}
-          <Path className="block text-xs">{r.suffix}</Path>
+          {/* The template as Shopify's theme editor and code editor name it. */}
+          <Path className="block text-xs">{`${r.kind}.${r.suffix}`}</Path>
           {r.problems.map((p) => (
             <p key={p} className="text-xs text-warn">
               {p}
