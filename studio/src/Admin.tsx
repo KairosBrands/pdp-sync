@@ -139,7 +139,7 @@ function UploadProgress({ name, run, onDone }: { name: string; run: RunInfo | nu
     );
   if (r.state === 'succeeded')
     return (
-      <Alert>
+      <Alert variant="good">
         <CircleCheckIcon aria-hidden />
         <AlertTitle>“{name}” is added.</AlertTitle>
         <AlertDescription>It is in the list below, and in New PDP for everyone on the team.</AlertDescription>

@@ -8,8 +8,11 @@ const alertVariants = cva(
     variants: {
       variant: {
         default: "bg-card text-card-foreground",
+        // The Studio's colours: red = a problem, green = it worked, amber = look at this.
         destructive:
-          "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
+          "border-destructive/35 bg-bad-soft text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
+        good: "border-live/35 bg-good-soft text-card-foreground *:[svg]:text-live",
+        needs: "border-warn/35 bg-needs-soft text-card-foreground *:[svg]:text-warn",
       },
     },
     defaultVariants: {
