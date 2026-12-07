@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeftIcon, CheckIcon, CopyIcon, ExternalLinkIcon, InfoIcon, Loader2Icon, SparklesIcon, UploadIcon } from 'lucide-react';
+import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, CopyIcon, ExternalLinkIcon, InfoIcon, Loader2Icon, SparklesIcon, UploadIcon } from 'lucide-react';
 import type { BuildInput, Library, RunDetail, SkeletonInfo, Started, StepState, StoreSummary } from '../shared/types.ts';
 import { api, running, useLoad } from './api.ts';
 import { Report } from './Library.tsx';
@@ -113,6 +113,7 @@ export function NewPdp({ store }: { store: StoreSummary }) {
         <div className="flex justify-end border-t pt-6">
           <Button disabled={!d.skeleton} onClick={() => setStep(2)}>
             Continue to Market + angle
+            <ArrowRightIcon aria-hidden />
           </Button>
         </div>
         {preview && <SkeletonPreview skeleton={preview} onClose={() => setPreview(null)} />}
@@ -170,7 +171,10 @@ export function NewPdp({ store }: { store: StoreSummary }) {
                 <ArrowLeftIcon aria-hidden />
                 Back
               </Button>
-              <Button type="submit">Continue to Brief</Button>
+              <Button type="submit">
+                Continue to Brief
+                <ArrowRightIcon aria-hidden />
+              </Button>
             </CardFooter>
           </form>
         </Card>

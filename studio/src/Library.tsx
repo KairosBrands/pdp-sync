@@ -1,7 +1,7 @@
 // The PDP library: every page of the store, grouped by market, with where it stands and what an admin can do next.
 import { useState } from 'react';
 import Link from 'next/link';
-import { CircleCheckIcon, InfoIcon, PlusIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react';
+import { CircleCheckIcon, InfoIcon, MegaphoneIcon, PlusIcon, PowerIcon, RefreshCwIcon, ShoppingCartIcon, TriangleAlertIcon, Undo2Icon, UploadIcon } from 'lucide-react';
 import type { Library, Me, Row, RunInfo, Started, StoreSummary } from '../shared/types.ts';
 import { ago, api, running, useLoad } from './api.ts';
 import { ExtLink, PageHeader, Path, Problem, RUN_WORD, Stage } from './ui.tsx';
@@ -52,10 +52,12 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
                   </Button>
                 )}
               </span>
-              <span>
+              <span className="inline-flex items-center gap-1.5">
+                <ShoppingCartIcon className="size-3.5" aria-hidden />
                 <b className="text-[0.9375rem] tabular-nums">{data ? `${liveRows.filter((r) => r.checkout === 'pass').length}/${liveRows.length}` : '…'}</b> live pages firing to checkout
               </span>
-              <span>
+              <span className="inline-flex items-center gap-1.5">
+                <MegaphoneIcon className="size-3.5" aria-hidden />
                 <b className="text-[0.9375rem] opacity-40">–</b> ads running <span className="text-muted-foreground">(not connected)</span>
               </span>
             </div>
@@ -135,7 +137,7 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
                     <TableHead className="w-24">Ads running</TableHead>
                     <TableHead className="w-36">Checkout</TableHead>
                     {admin && (
-                      <TableHead className="w-42 pr-3">
+                      <TableHead className="w-42 pr-3 @5xl:w-56">
                         <span className="sr-only">Actions</span>
                       </TableHead>
                     )}
@@ -278,16 +280,19 @@ function PageRow({ row: r, admin, onAction }: { row: Row; admin: boolean; onActi
           <div className="flex flex-wrap justify-end gap-2 @max-4xl:justify-start @max-4xl:pt-2">
             {r.status === 'ready' && (
               <Button size="sm" variant="make" onClick={() => onAction({ kind: 'publish', row: r })}>
+                <UploadIcon aria-hidden />
                 Publish
               </Button>
             )}
             {r.status === 'on-live-theme' && r.pushId && (
               <Button size="sm" onClick={() => onAction({ kind: 'turn-on', row: r })}>
+                <PowerIcon aria-hidden />
                 Turn on
               </Button>
             )}
             {(r.status === 'on-live-theme' || r.status === 'live') && r.pushId && (
               <Button size="sm" variant="outline" onClick={() => onAction({ kind: 'undo', row: r })}>
+                <Undo2Icon aria-hidden />
                 Undo
               </Button>
             )}

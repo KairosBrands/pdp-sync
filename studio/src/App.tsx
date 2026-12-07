@@ -3,7 +3,7 @@
 import { createContext, use, useState, type ComponentType, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutListIcon, LayoutTemplateIcon, Loader2Icon, LogOutIcon, PlusIcon, StoreIcon, UsersIcon } from 'lucide-react';
+import { LayoutListIcon, LayoutTemplateIcon, Loader2Icon, LogOutIcon, PlusIcon, ShieldCheckIcon, StoreIcon, UserIcon, UsersIcon } from 'lucide-react';
 import type { Me, StoreSummary } from '../shared/types.ts';
 import { signOutAction } from './app/actions.ts';
 import { useLoad } from './api.ts';
@@ -127,12 +127,22 @@ export function Shell({ children }: { children: ReactNode }) {
             {admin && <Nav label="Admin" items={ADMIN} current={current} />}
           </SidebarContent>
           <SidebarFooter className="px-3.5 pb-5 group-data-[collapsible=icon]:px-2">
-            <div className="border-t border-sidebar-border px-3 pt-3 text-sm group-data-[collapsible=icon]:hidden">
-              <p className="truncate">
-                {m.name} · {admin ? 'Admin' : 'Strategist'}
-              </p>
+            <div className="space-y-1 border-t border-sidebar-border pt-3 text-sm group-data-[collapsible=icon]:hidden">
+              <div className="flex items-center gap-2.5 px-2 py-1">
+                <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-sidebar-primary font-heading text-[0.8125rem] font-semibold text-sidebar-primary-foreground">
+                  {m.name.charAt(0).toUpperCase()}
+                </span>
+                <div className="min-w-0 leading-tight">
+                  <p className="truncate font-medium text-white">{m.name}</p>
+                  <p className="flex items-center gap-1 truncate text-xs">
+                    {admin ? <ShieldCheckIcon className="size-3" aria-hidden /> : <UserIcon className="size-3" aria-hidden />}
+                    {admin ? 'Admin' : 'Strategist'}
+                  </p>
+                </div>
+              </div>
               <SignOut>
-                <button type="submit" className="cursor-pointer font-semibold text-[#ffb39b] underline-offset-4 hover:underline">
+                <button type="submit" className="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 font-semibold text-[#ffb39b] hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none">
+                  <LogOutIcon className="size-4" aria-hidden />
                   Sign out
                 </button>
               </SignOut>
