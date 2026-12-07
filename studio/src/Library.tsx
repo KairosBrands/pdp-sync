@@ -59,7 +59,7 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
                 <b className="text-[0.9375rem] opacity-40">–</b> ads running <span className="text-muted-foreground">(not connected)</span>
               </span>
             </div>
-            <p className="mt-2 max-w-[70ch] text-[0.8125rem] text-muted-foreground">Every build copies live into staging first. Checkout is an add to cart → checkout test, run at Turn on. Ads need Meta connected (not built yet).</p>
+            <p className="mt-2 max-w-[70ch] text-[0.8125rem] text-muted-foreground">Every build copies live into staging first. Checkout is tested when a page is turned on.</p>
           </>
         }
       >
@@ -265,9 +265,12 @@ function PageRow({ row: r, admin, onAction }: { row: Row; admin: boolean; onActi
             <span aria-hidden>{c.mark} </span>
             {c.word}
           </p>
-          <p className="line-clamp-2 text-[0.8125rem] text-muted-foreground" title={r.checkoutWhy || undefined}>
-            {r.checkout === 'pass' ? 'Add to cart reached checkout' : r.checkout ? r.checkoutWhy : r.status === 'live' ? 'No test on record' : 'Tested at Turn on'}
-          </p>
+          {/* Only a test result gets a second line; "when" is said once, under the sync bar. */}
+          {r.checkout && (
+            <p className="line-clamp-2 text-[0.8125rem] text-muted-foreground" title={r.checkoutWhy || undefined}>
+              {r.checkout === 'pass' ? 'Add to cart reached checkout' : r.checkoutWhy}
+            </p>
+          )}
         </div>
       </TableCell>
       {admin && (

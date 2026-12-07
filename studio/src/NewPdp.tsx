@@ -112,7 +112,7 @@ export function NewPdp({ store }: { store: StoreSummary }) {
         </section>
         <div className="flex justify-end border-t pt-6">
           <Button disabled={!d.skeleton} onClick={() => setStep(2)}>
-            Continue
+            Continue to Market + angle
           </Button>
         </div>
         {preview && <SkeletonPreview skeleton={preview} onClose={() => setPreview(null)} />}
@@ -170,7 +170,7 @@ export function NewPdp({ store }: { store: StoreSummary }) {
                 <ArrowLeftIcon aria-hidden />
                 Back
               </Button>
-              <Button type="submit">Continue</Button>
+              <Button type="submit">Continue to Brief</Button>
             </CardFooter>
           </form>
         </Card>
