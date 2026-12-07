@@ -79,7 +79,7 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
               <AlertTitle>The {RUN_WORD[startedRun.what]} has started in GitHub.</AlertTitle>
               <AlertDescription>
                 <p>
-                  {startedRun.what === 'pull' ? 'Nothing is written to live.' : 'A reviewer approves the live write there before anything changes for shoppers.'}{' '}
+                  {startedRun.what === 'pull' ? 'Nothing is written to live.' : 'In about a minute the row shows Approve in GitHub: a reviewer approves the live write there. Nothing changes for shoppers before that.'}{' '}
                   <ExtLink href={startedRun.url}>Open the run</ExtLink>
                 </p>
               </AlertDescription>

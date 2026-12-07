@@ -131,9 +131,17 @@ export function Stage({ row: r }: { row: Row }) {
             <Link className="font-semibold text-make underline-offset-4 hover:underline" href={`/run/${run.id}`}>
               See progress
             </Link>
+          ) : run.state === 'waiting' ? (
+            // The live write waits for a reviewer: this opens the run, where GitHub shows Review deployments.
+            <Button size="xs" className="h-7 px-2.5" asChild>
+              <a href={run.url} target="_blank" rel="noopener">
+                Approve in GitHub
+                <ExternalLinkIcon aria-hidden />
+              </a>
+            </Button>
           ) : (
             <ExtLink href={run.url}>
-              {run.state === 'waiting' ? 'Approve it in GitHub' : running(run) ? 'Open in GitHub' : `Last ${RUN_WORD[run.what]} ${run.state === 'cancelled' ? 'was cancelled' : 'failed'}: see the run`}
+              {running(run) ? 'Open in GitHub' : `Last ${RUN_WORD[run.what]} ${run.state === 'cancelled' ? 'was cancelled' : 'failed'}: see the run`}
             </ExtLink>
           )}
         </p>
