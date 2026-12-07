@@ -229,7 +229,8 @@ export function addSkeleton(store: Store, json: string): boolean {
   const staging = readTheme(dir);
   const has = (p: string): boolean => p in staging.snapshot;
   const problems: string[] = [];
-  if (skeletonsOf(studio, dir).some((s) => s.id === up.id)) problems.push(`there is already a skeleton "${up.id}": pick another name`);
+  const skeletons = skeletonsOf(studio, dir);
+  if (skeletons.some((s) => s.id === up.id)) problems.push(`there is already a skeleton "${up.id}": pick another name`);
   else if (fs.existsSync(path.join(dir, SKELETONS, `${up.id}.json`))) problems.push(`${SKELETONS}/${up.id}.json is already in staging`);
   let text: string | null = null;
   if (up.file) {
@@ -244,7 +245,8 @@ export function addSkeleton(store: Store, json: string): boolean {
       problems.push(...shape);
       if (!shape.length) problems.push(...missingSections(text, has), ...undefinedBlocks(up.template, new Map([...staging.text, [up.template, text]]), has));
     }
-  } else if (!has(up.template)) problems.push(`${up.template} is not in staging: bring live into staging first, then add the skeleton again`);
+  } else if (skeletons.some((s) => s.template === up.template)) problems.push(`${up.template} is already a skeleton`);
+  else if (!has(up.template)) problems.push(`${up.template} is not in staging: bring live into staging first, then add the skeleton again`);
   if (problems.length) {
     say(`REFUSED, nothing added:\n${problems.map((p) => `  ${p}`).join('\n')}`);
     return false;

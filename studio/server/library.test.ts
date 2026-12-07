@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import type { RunInfo } from '../shared/types.ts';
-import { buildLibrary, parseStore, runOf, sectionIdsOf, sectionsOf, sectionTypesOf, skeletonsFor, slugFor, stepsOf, templateForPage, type GhRun, type StagingRead } from './library.ts';
+import { buildLibrary, liveTemplatesOf, parseStore, runOf, sectionIdsOf, sectionsOf, sectionTypesOf, skeletonsFor, slugFor, stepsOf, templateForPage, type GhRun, type StagingRead } from './library.ts';
 
 const store = parseStore('ripping', JSON.parse(fs.readFileSync(new URL('../../stores/ripping.json', import.meta.url), 'utf8')));
 const T = 'templates/product.knee-pain-stairs.json';
@@ -172,4 +172,12 @@ test('section types of an uploaded template; null when it is not one', () => {
   assert.equal(sectionTypesOf('{"sections":{},"order":[]}'), null);
   assert.equal(sectionTypesOf('{"name":"not a template"}'), null);
   assert.equal(sectionTypesOf('<html>'), null);
+});
+
+test('live link: only templates a live page can use are matched (not uploads, not builds that never went live)', () => {
+  const r = read({ templates: ['product.json', 'product.knee-pain-stairs.json', 'product.skeleton-story.json', 'page.json'] });
+  assert.deepEqual(liveTemplatesOf(store, r, [], 'product'), ['templates/product.json']);
+  const pushed = read({ templates: r.templates, records: { '2026-12-04T09-30-00-000Z-product.knee-pain-stairs.json': record() } });
+  assert.deepEqual(liveTemplatesOf(store, pushed, [], 'product'), ['templates/product.json', 'templates/product.knee-pain-stairs.json']);
+  assert.deepEqual(liveTemplatesOf(store, r, [], 'page'), ['templates/page.json']);
 });

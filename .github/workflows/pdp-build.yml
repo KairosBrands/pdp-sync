@@ -26,7 +26,7 @@ on:
         description: "The new template: templates/product.<slug>.json or templates/page.<slug>.json"
         required: true
       skeleton:
-        description: "Skeleton id from stores/<store>.json (studio.skeletons)"
+        description: "Skeleton id: from stores/<store>.json (studio.skeletons) or uploaded in the Studio (staging .pdp-studio/skeletons)"
         required: true
       request:
         description: 'The New PDP form as JSON: {"market","angle","who","point","offer","briefUrl","handle","by"}'

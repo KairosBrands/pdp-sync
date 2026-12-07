@@ -19,7 +19,7 @@ The API never writes to Shopify or to a repo itself. Every write is a GitHub Act
 | Status | Chips as in the mock: Draft / building, Build failed, Ready to review, Publishing / Waiting for approval, On live theme, Live, Check needed. |
 | URL | Staging preview (`?view=<suffix>&preview_theme_id=<staging>`), then the live theme URL, then the live product or page once turned on. |
 | Checkout | The add to cart → checkout test pdp-sync runs at Turn on (Firing / Broken / Unconfirmed). |
-| Ads running, "Sync now", 24h sync | Off: Meta ads are not connected, so the sync bar says "– ads running (not connected)" and the Ads running column shows a dimmed "–". "Sync now" became "Bring live into staging" (admin). |
+| Ads running, "Sync now", 24h sync | Off: Meta ads are not connected, so the sync bar says "– ads running (not connected)" and the Ads running column shows a dimmed "–". "Sync now" became "Bring live into staging" (admin). Left out for now. To connect it: an admin of the store's Meta Business account gives read-only access (View performance) to the ad account; the Studio then counts, per page, the active ads whose link goes to it. |
 | New PDP wizard | Real: skeleton → market + angle (warns when a page like it exists) → brief → Generate (starts `pdp-build.yml`) → live progress → staging URL. |
 | Docs upload | Off (put links in the brief). |
 | "Your PDP is live" + email | "Ready to review": the build lands in staging only. No email; the page shows up in the library. |

@@ -124,7 +124,7 @@ export function templateForPage(ids: ReadonlySet<string>, texts: Record<string, 
       if (!isObj(t) || !isObj(t.sections)) continue;
       const all = t.sections;
       const shown = Object.keys(all).filter((k) => !(isObj(all[k]) && all[k].disabled === true));
-      if ([...ids].every((id) => id in all)) fits.push({ template, exact: shown.length === ids.size && shown.every((k) => ids.has(k)) });
+      if ([...ids].every((id) => Object.hasOwn(all, id))) fits.push({ template, exact: shown.length === ids.size && shown.every((k) => ids.has(k)) });
     } catch {
       continue; // ponytail: a template that is not JSON is not the one the page uses
     }
@@ -133,6 +133,12 @@ export function templateForPage(ids: ReadonlySet<string>, texts: Record<string, 
   const named = best.filter((f) => handle && f.template.endsWith(`.${handle}.json`));
   const one = best.length === 1 ? best[0] : named.length === 1 ? named[0] : undefined;
   return { template: one?.template ?? null, candidates: best.map((f) => f.template).sort() };
+}
+
+/** The staging templates of this kind a live page can be using: not an uploaded skeleton, not a build that never reached live. */
+export function liveTemplatesOf(store: StoreFacts, read: StagingRead, runs: RunInfo[], kind: Kind): string[] {
+  const stagingOnly = new Set(buildLibrary(store, read, runs).rows.filter((r) => ['building', 'build-failed', 'ready', 'publishing'].includes(r.status)).map((r) => r.template));
+  return read.templates.map((n) => `templates/${n}`).filter((t) => t.startsWith(`templates/${kind}.`) && t.endsWith('.json') && !SKELETON_TEMPLATE.test(t) && !stagingOnly.has(t));
 }
 
 /** The section types a template uses (for "is every section in this theme?"); null when it is not a template. */

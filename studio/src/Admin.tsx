@@ -1,6 +1,6 @@
 // Admin pages: stores, skeletons, team. Stores and team are read-only for now: each says where the setting lives until it
 // is editable here. Skeletons can be uploaded: from a live page's link or a template file, saved in staging by pdp-sync.yml.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { CheckIcon, CircleCheckIcon, Loader2Icon, MailPlusIcon, PlusIcon, UploadIcon } from 'lucide-react';
 import type { Kind, Me, Member, RunDetail, RunInfo, SkeletonInfo, SkeletonInput, Started, StoreSummary } from '../shared/types.ts';
 import { api, running, useLoad } from './api.ts';
@@ -72,16 +72,22 @@ export function SkeletonsPage({ store }: { store: StoreSummary }) {
   const skeletons = useLoad<SkeletonInfo[]>(`/stores/${store.key}/skeletons`);
   const [preview, setPreview] = useState<SkeletonInfo | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [added, setAdded] = useState<{ name: string; run: RunInfo | null } | null>(null);
+  // done: the run ended (or there is no run to follow), so another upload may start.
+  const [added, setAdded] = useState<{ name: string; run: RunInfo | null; done: boolean } | null>(null);
+  const reload = skeletons.reload;
+  const finished = useCallback(() => {
+    setAdded((a) => (a && !a.done ? { ...a, done: true } : a));
+    reload();
+  }, [reload]);
   return (
     <div className="space-y-8">
       <PageHeader title="Skeletons" description={`The page structures strategists build on: templates in ${store.name}'s staging theme. Upload one from a live page's link or a template file.`}>
-        <Button type="button" variant="outline" onClick={() => setUploading(true)} disabled={!!added && running(added.run)}>
+        <Button type="button" variant="outline" onClick={() => setUploading(true)} disabled={!!added && !added.done}>
           <UploadIcon aria-hidden />
           Upload skeleton
         </Button>
       </PageHeader>
-      {added && <UploadProgress name={added.name} run={added.run} onDone={skeletons.reload} />}
+      {added && <UploadProgress key={added.run?.id ?? added.name} name={added.name} run={added.run} onDone={finished} />}
       <Problem text={skeletons.error} />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-3">
         {!skeletons.data && !skeletons.error && (
@@ -106,7 +112,7 @@ export function SkeletonsPage({ store }: { store: StoreSummary }) {
           onClose={() => setUploading(false)}
           onStarted={(name, run) => {
             setUploading(false);
-            setAdded({ name, run });
+            setAdded({ name, run, done: !run });
           }}
         />
       )}
@@ -186,6 +192,9 @@ function UploadDialog({ store, onClose, onStarted }: { store: StoreSummary; onCl
     setSending(true);
     setError(null);
     try {
+      // A theme names its templates product.<name>.json or page.<name>.json: uploaded as the wrong kind, builds would get the wrong page type (a PDP with no buy box).
+      const named = from === 'file' ? /^(product|page)\./.exec(file?.name ?? '')?.[1] : undefined;
+      if (named && named !== kind) throw new Error(`The file name says it is a ${named === 'product' ? 'product page' : 'page'} template: pick ${named === 'product' ? 'Product page' : 'Page'}.`);
       const body: SkeletonInput = from === 'url' ? { name, for: purpose, url } : { name, for: purpose, kind, file: (await file?.text()) ?? '' };
       const r = await api<Started>(`/stores/${store.key}/skeletons`, { body });
       onStarted(name.trim(), r.run);

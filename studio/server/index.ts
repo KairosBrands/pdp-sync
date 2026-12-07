@@ -8,7 +8,7 @@ import { kindOf, parseRequest, parseSkeletonUpload, type Kind, type SkeletonUplo
 import type { BuildInput, Library, Me, Member, RunDetail, RunInfo, SkeletonInfo, Started, StoreSummary } from '../shared/types.ts';
 import { identify, type Env } from './auth.ts';
 import { dispatch, getJobs, getRun, GitHubError, listRuns, readFiles, readStaging } from './github.ts';
-import { buildLibrary, isActive, runOf, sectionIdsOf, sectionsOf, sectionTypesOf, skeletonsFor, slugFor, stepsOf, templateForPage, type StagingRead, type StoreFacts } from './library.ts';
+import { buildLibrary, isActive, liveTemplatesOf, runOf, sectionIdsOf, sectionsOf, sectionTypesOf, skeletonsFor, slugFor, stepsOf, templateForPage, type StagingRead, type StoreFacts } from './library.ts';
 import { STORES } from './stores.ts';
 import { parseTeam } from './team.ts';
 
@@ -102,14 +102,15 @@ app.get('/stores/:store/skeletons', async (c) => {
 });
 
 /** The template a live page of this store uses: ?view=<name> in the link, or else the one whose sections the page shows. */
-async function templateOfPage(c: C, store: StoreFacts, read: StagingRead, link: string): Promise<{ template: string; example: string }> {
+async function templateOfPage(c: C, store: StoreFacts, read: StagingRead, runs: RunInfo[], link: string): Promise<{ template: string; example: string }> {
   let u: URL;
   try {
     u = new URL(link.trim());
   } catch {
     return fail(400, 'Paste the whole link, starting with https://');
   }
-  if (u.protocol !== 'https:' || (u.hostname !== store.domain && u.hostname !== `www.${store.domain}`)) fail(400, `Paste a page of ${store.domain}. A page of another store: upload its template file instead.`);
+  const hosts = [store.domain, `www.${store.domain}`];
+  if (u.protocol !== 'https:' || !hosts.includes(u.hostname)) fail(400, `Paste a page of ${store.domain}. A page of another store: upload its template file instead.`);
   const m = /^(?:\/collections\/[\w-]+)?\/(products|pages)\/([\w-]+)\/?$/.exec(u.pathname);
   if (!m?.[1]) return fail(400, 'Paste a product page (/products/…) or a page (/pages/…).');
   const kind: Kind = m[1] === 'products' ? 'product' : 'page';
@@ -120,17 +121,26 @@ async function templateOfPage(c: C, store: StoreFacts, read: StagingRead, link: 
     if (!/^[\w-]+$/.test(view) || !inStaging(t)) fail(400, `${t} is not in staging. Bring live into staging first (PDP library), then try again.`);
     return { template: t, example: u.href };
   }
-  // ponytail: the store's own domain only, so this fetch cannot be pointed anywhere else.
-  const res = await fetch(`https://${store.domain}${u.pathname}`, { redirect: 'follow', signal: AbortSignal.timeout(15_000), headers: { 'User-Agent': 'pdp-studio' } }).catch(() => null);
+  // The store's own domain only, redirects included, so this fetch cannot be pointed anywhere else.
+  let at = `https://${store.domain}${u.pathname}`;
+  let res: Response | null = null;
+  for (let hop = 0; hop < 4; hop++) {
+    res = await fetch(at, { redirect: 'manual', signal: AbortSignal.timeout(15_000), headers: { 'User-Agent': 'pdp-studio' } }).catch(() => null);
+    const to = res && res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
+    if (!to) break;
+    const next = new URL(to, at);
+    if (next.protocol !== 'https:' || !hosts.includes(next.hostname)) return fail(400, `That page sends visitors to another site. Use a page of ${store.domain}, or upload its template file.`);
+    at = next.href;
+  }
   if (res?.status === 429) return fail(429, 'The store asked the Studio to slow down. Try again in a minute.');
   if (!res?.ok) return fail(400, `That page did not open${res ? ` (HTTP ${res.status})` : ''}. Use a page shoppers can see now, or upload its template file.`);
   const ids = sectionIdsOf(await res.text());
-  const candidates = read.templates.filter((n) => n.startsWith(`${kind}.`) && n.endsWith('.json')).map((n) => `templates/${n}`);
+  const candidates = liveTemplatesOf(store, read, runs, kind);
   const found = templateForPage(ids, await readFiles(c.env.GITHUB_TOKEN, store.repo, store.branch, candidates), m[2]);
   if (found.template) return { template: found.template, example: u.href };
   if (found.candidates.length > 1) {
     const names = found.candidates.map((t) => t.replace(/^templates\/[a-z]+\.?|\.json$/g, '') || '(default)');
-    return fail(400, `That page fits more than one template: ${names.join(', ')}. Add ?view= and the one you mean to the link, e.g. ?view=${names.find((n) => n !== '(default)') ?? names[0]}.`);
+    return fail(400, `That page fits more than one template: ${names.join(', ')}. Add ?view= and the name of the one this page uses to the end of the link.`);
   }
   return fail(400, ids.size ? 'No template in staging fits that page. Bring live into staging first (PDP library), then try again.' : 'Could not read the page\'s sections. Is it a page of this store\'s theme? Upload its template file instead.');
 }
@@ -151,13 +161,13 @@ app.post('/stores/:store/skeletons', async (c) => {
   // The id comes from the name; an uploaded file's template is named after it, so neither may be taken.
   const base = slugFor(name, '', 'page', new Set());
   let id = base;
-  for (let n = 2; skeletons.some((s) => s.id === id) || (kind && read.templates.includes(`${kind}.skeleton-${id}.json`)); n++) id = `${base}-${n}`;
+  for (let n = 2; skeletons.some((s) => s.id === id) || `${id}.json` in read.skeletons || (kind && read.templates.includes(`${kind}.skeleton-${id}.json`)); n++) id = `${base}-${n}`;
 
   let template: string;
   let example: string;
   let file = '';
   if (kind === null) {
-    ({ template, example } = await templateOfPage(c, store, read, text(b, 'url')));
+    ({ template, example } = await templateOfPage(c, store, read, runs, text(b, 'url')));
     const same = skeletons.find((s) => s.template === template);
     if (same) fail(409, `That page's template (${template}) is already the skeleton "${same.name}".`);
   } else {
