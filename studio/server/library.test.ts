@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import type { RunInfo } from '../shared/types.ts';
-import { buildLibrary, parseStore, runOf, sectionsOf, slugFor, stepsOf, type GhRun, type StagingRead } from './library.ts';
+import { buildLibrary, liveTemplatesOf, parseStore, runOf, sectionIdsOf, sectionsOf, sectionTypesOf, skeletonsFor, slugFor, stepsOf, templateForPage, type GhRun, type StagingRead } from './library.ts';
 
 const store = parseStore('ripping', JSON.parse(fs.readFileSync(new URL('../../stores/ripping.json', import.meta.url), 'utf8')));
 const T = 'templates/product.knee-pain-stairs.json';
@@ -23,7 +23,7 @@ const run = (title: string, status?: string, conclusion?: string | null, at?: st
 const notes = JSON.stringify({ template: T, market: 'Knee pain', angle: 'Stairs', by: 'kyle@x.com', at: '2026-12-04T09:00:00Z', handle: '', report: 'r' });
 const record = (o: object = {}): string =>
   JSON.stringify({ id: '2026-12-04T09-30-00-000Z-product.knee-pain-stairs', template: T, at: '2026-12-04T09:30:00Z', by: 'kyle', verified: true, themeRole: 'live', problems: [], ...o });
-const read = (o: Partial<StagingRead> = {}): StagingRead => ({ lock: null, templates: ['product.json', 'product.knee-pain-stairs.json'], notes: { 'product.knee-pain-stairs.json': notes }, records: {}, ...o });
+const read = (o: Partial<StagingRead> = {}): StagingRead => ({ lock: null, templates: ['product.json', 'product.knee-pain-stairs.json'], notes: { 'product.knee-pain-stairs.json': notes }, records: {}, sections: [], skeletons: {}, ...o });
 const only = (r: StagingRead, runs: RunInfo[] = []) => {
   const lib = buildLibrary(store, r, runs);
   assert.deepEqual(lib.problems, []);
@@ -135,4 +135,49 @@ test('run steps: the build shows its five numbered steps in order', () => {
 test('skeleton sections: in page order, with their heading when they have one', () => {
   assert.deepEqual(sectionsOf('/* auto */\n{"sections":{"a":{"type":"main-product"},"b":{"type":"rich_text","settings":{"heading":"<b>Why</b> it works"}}},"order":["a","b"]}'), ['main product', 'rich text: Why it works']);
   assert.deepEqual(sectionsOf('nope'), []);
+});
+
+test('skeletons: the store file first, then the uploaded ones; a bad or clashing file is skipped', () => {
+  const added = (id: string, o: object = {}): string => JSON.stringify({ id, name: 'Story page', for: 'Advertorials', template: 'templates/page.skeleton-story.json', example: 'https://wellnessplanned.com/pages/contact?view=skeleton-story', by: 'kyle', at: 'x', ...o });
+  const list = skeletonsFor(store, read({ skeletons: { 'story.json': added('story'), 'main.json': added('main'), 'bad.json': '{', 'gone.json': null, 'x.json': added('x', { template: 'templates/collection.json' }) } }));
+  assert.deepEqual(list.map((s) => s.id), ['main', 'advertorial', 'story']);
+  assert.equal(list.find((s) => s.id === 'main')?.name, 'Main PDP', 'an upload never replaces the store file one');
+});
+
+test('library: an uploaded skeleton template is not a page', () => {
+  const lock = JSON.stringify({ themeId: 1, takenAt: '2026-12-04T08:00:00Z', files: {} });
+  const lib = buildLibrary(store, read({ lock, templates: ['product.json', 'product.knee-pain-stairs.json', 'page.skeleton-story.json'] }), [run('skeleton · ripping · templates/page.skeleton-story.json')]);
+  assert.deepEqual(lib.rows.map((r) => r.template), [T]);
+});
+
+test('live page → template: by the section ids the page shows', () => {
+  const html = '<div id="shopify-section-sections--1__header"></div><div id="shopify-section-template--24759__story-hero" class="x"></div><div id="shopify-section-template--24759__reason-list"></div>';
+  const ids = sectionIdsOf(html);
+  assert.deepEqual([...ids], ['story-hero', 'reason-list']);
+  const t = (keys: string[], off: string[] = []): string => JSON.stringify({ sections: Object.fromEntries([...keys.map((k) => [k, { type: k }]), ...off.map((k) => [k, { type: k, disabled: true }])]), order: [...keys, ...off] });
+  assert.equal(templateForPage(ids, { 'templates/page.a.json': t(['story-hero', 'reason-list'], ['old']), 'templates/page.json': t(['main']) }).template, 'templates/page.a.json');
+  // exact beats "holds them all"
+  assert.equal(templateForPage(ids, { 'templates/page.a.json': t(['story-hero', 'reason-list']), 'templates/page.b.json': t(['story-hero', 'reason-list', 'faq']) }).template, 'templates/page.a.json');
+  const twins = templateForPage(ids, { 'templates/page.a.json': t(['story-hero', 'reason-list']), 'templates/page.b.json': t(['story-hero', 'reason-list']) });
+  assert.equal(twins.template, null);
+  assert.deepEqual(twins.candidates, ['templates/page.a.json', 'templates/page.b.json']);
+  // a page built from a skeleton has its sections: the template named after the page's handle wins
+  assert.equal(templateForPage(ids, { 'templates/page.knee-sleeve-reasons.json': t(['story-hero', 'reason-list']), 'templates/page.knee-pain-over-50.json': t(['story-hero', 'reason-list']) }, 'knee-pain-over-50').template, 'templates/page.knee-pain-over-50.json');
+  assert.equal(templateForPage(new Set(), { 'templates/page.json': t(['main']) }).template, null);
+  assert.equal(templateForPage(ids, { 'templates/page.json': t(['main']), 'templates/page.c.json': null }).template, null);
+});
+
+test('section types of an uploaded template; null when it is not one', () => {
+  assert.deepEqual(sectionTypesOf('/* auto */ {"sections":{"a":{"type":"story-hero"},"b":{"type":"story-hero"},"c":{"type":"shopify://apps/x/blocks/y"}},"order":["a","b","c"]}'), ['story-hero', 'shopify://apps/x/blocks/y']);
+  assert.equal(sectionTypesOf('{"sections":{},"order":[]}'), null);
+  assert.equal(sectionTypesOf('{"name":"not a template"}'), null);
+  assert.equal(sectionTypesOf('<html>'), null);
+});
+
+test('live link: only templates a live page can use are matched (not uploads, not builds that never went live)', () => {
+  const r = read({ templates: ['product.json', 'product.knee-pain-stairs.json', 'product.skeleton-story.json', 'page.json'] });
+  assert.deepEqual(liveTemplatesOf(store, r, [], 'product'), ['templates/product.json']);
+  const pushed = read({ templates: r.templates, records: { '2026-12-04T09-30-00-000Z-product.knee-pain-stairs.json': record() } });
+  assert.deepEqual(liveTemplatesOf(store, pushed, [], 'product'), ['templates/product.json', 'templates/product.knee-pain-stairs.json']);
+  assert.deepEqual(liveTemplatesOf(store, r, [], 'page'), ['templates/page.json']);
 });

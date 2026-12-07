@@ -19,8 +19,17 @@ export type Studio = {
 export type BuildRequest = { market: string; angle: string; who: string; point: string; offer: string; briefUrl: string; handle: string; by: string };
 /** `.pdp-studio/<kind>.<slug>.json` in staging: what the Studio's library shows for a page it built. */
 export type PageNotes = BuildRequest & { template: string; skeleton: string; skeletonTemplate: string; at: string; run: number; report: string };
+/**
+ * What Skeletons › Upload sends pdp-sync.yml (input "skeleton"). `file` is the uploaded template, gzip then base64, or
+ * empty when the skeleton is a live page's template (already in staging: pull copies live).
+ */
+export type SkeletonUpload = Skeleton & { by: string; file: string };
 
 export const NOTES = '.pdp-studio';
+/** `.pdp-studio/skeletons/<id>.json` in staging: skeletons added in the Studio, next to the store file's own. */
+export const SKELETONS = `${NOTES}/skeletons`;
+/** The template an uploaded file becomes. The library leaves these out: they are page structures, not pages. */
+export const SKELETON_TEMPLATE = /^templates\/(product|page)\.skeleton-[a-z0-9-]+\.json$/;
 const STUDIO_TEMPLATE = /^templates\/(product|page)\.([a-z0-9][a-z0-9-]{0,62})\.json$/;
 const HANDLE = /^[a-z0-9][a-z0-9-]*$/;
 export const LIMITS: Record<keyof BuildRequest, number> = { market: 80, angle: 120, who: 2000, point: 2000, offer: 300, briefUrl: 500, handle: 100, by: 200 };
@@ -50,17 +59,62 @@ export function parseStudio(raw: unknown, file: string): Studio {
     return v;
   };
   const products = list('products').map((p) => (typeof p === 'string' && HANDLE.test(p) ? p : (() => { throw new Error(`${file}: studio.products: bad handle`); })()));
-  const skeletons = list('skeletons').map((s, i): Skeleton => {
-    if (!isObj(s)) throw new Error(`${file}: studio.skeletons[${i}] must be an object`);
-    const k = { id: text(s, 'id', 'skeleton'), name: text(s, 'name', 'skeleton'), for: text(s, 'for', 'skeleton'), template: text(s, 'template', 'skeleton'), example: text(s, 'example', 'skeleton') };
-    if (!/^[a-z0-9-]+$/.test(k.id) || !kindOf(k.template) || !k.example.startsWith('https://')) throw new Error(`${file}: studio.skeletons[${i}] is not valid`);
-    return k;
-  });
+  const skeletons = list('skeletons').map((s, i) => checkSkeleton(s, `${file}: studio.skeletons[${i}]`));
   const brandBrain = raw.brandBrain ?? null;
   if (brandBrain !== null && (typeof brandBrain !== 'string' || !/^brands\/[\w-]+$/.test(brandBrain))) throw new Error(`${file}: studio.brandBrain must be brands/<name> or null`);
   const previewPage = text(raw, 'previewPage', 'studio');
   if (!HANDLE.test(previewPage)) throw new Error(`${file}: studio.previewPage must be a page handle`);
   return { brand: text(raw, 'brand', 'studio'), checkout: text(raw, 'checkout', 'studio'), bundles: text(raw, 'bundles', 'studio'), products, previewPage, brandBrain, skeletons };
+}
+
+function checkSkeleton(s: unknown, where: string): Skeleton {
+  if (!isObj(s)) throw new Error(`${where} must be an object`);
+  const k = { id: text(s, 'id', 'skeleton'), name: text(s, 'name', 'skeleton'), for: text(s, 'for', 'skeleton'), template: text(s, 'template', 'skeleton'), example: text(s, 'example', 'skeleton') };
+  if (!/^[a-z0-9-]+$/.test(k.id) || !kindOf(k.template) || !k.example.startsWith('https://')) throw new Error(`${where} is not valid`);
+  return k;
+}
+
+/** One `.pdp-studio/skeletons/<id>.json`; null when it is not one (the list skips it rather than failing every build). */
+export function parseSkeleton(json: string): Skeleton | null {
+  try {
+    return checkSkeleton(JSON.parse(json), 'skeleton');
+  } catch {
+    return null;
+  }
+}
+
+/** The store file's skeletons, then the uploaded ones; an uploaded one never replaces a store file one with its id. */
+export const mergeSkeletons = (own: readonly Skeleton[], added: readonly (Skeleton | null)[]): Skeleton[] => [
+  ...own,
+  ...added.filter((s): s is Skeleton => !!s && !own.some((o) => o.id === s.id)),
+];
+
+// Control characters other than line breaks, and direction overrides, have no business in a brief: they can hide text from
+// the person reading the run.
+const clean = (v: string): string => v.replace(/[^\P{Cc}\n\t]|[‪-‮⁦-⁩]/gu, '').trim();
+
+/** The upload, checked again here: the Studio checks it, but the workflow can also be started by hand. */
+export function parseSkeletonUpload(json: string): SkeletonUpload {
+  let o: unknown;
+  try {
+    o = JSON.parse(json);
+  } catch {
+    throw new Error('skeleton: not JSON');
+  }
+  if (!isObj(o)) throw new Error('skeleton: expected an object');
+  const field = (k: string, max: number): string => {
+    const v = typeof o[k] === 'string' ? clean(o[k]) : '';
+    if (!v) throw new Error(`skeleton.${k}: required`);
+    if (v.length > max) throw new Error(`skeleton.${k}: longer than ${max} characters`);
+    return v;
+  };
+  const s = checkSkeleton({ id: field('id', 60), name: field('name', 60), for: field('for', 200), template: field('template', 120), example: field('example', 500) }, 'skeleton');
+  const up: SkeletonUpload = { ...s, by: field('by', 200), file: typeof o.file === 'string' ? o.file : '' };
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(up.id)) throw new Error('skeleton.id: lowercase letters, digits and hyphens');
+  if (up.file && (!/^[A-Za-z0-9+/]+={0,2}$/.test(up.file) || up.template !== `templates/${kindOf(up.template)}.skeleton-${up.id}.json`)) {
+    throw new Error(`skeleton: an uploaded file is base64 and becomes templates/<product or page>.skeleton-${up.id}.json`);
+  }
+  return up;
 }
 
 /** The form's fields, checked again here: the Studio checks them, but the workflow can also be started by hand. */
@@ -76,11 +130,9 @@ export function parseRequest(json: string): BuildRequest {
   for (const k of Object.keys(LIMITS) as (keyof BuildRequest)[]) {
     const v = o[k] ?? '';
     if (typeof v !== 'string') throw new Error(`request.${k}: expected text`);
-    // Control characters other than line breaks, and direction overrides, have no business in a brief: they can hide
-    // text from the person reading the run.
-    const clean = v.replace(/[^\P{Cc}\n\t]|[‪-‮⁦-⁩]/gu, '').trim();
-    if (clean.length > LIMITS[k]) throw new Error(`request.${k}: longer than ${LIMITS[k]} characters`);
-    out[k] = clean;
+    const c = clean(v);
+    if (c.length > LIMITS[k]) throw new Error(`request.${k}: longer than ${LIMITS[k]} characters`);
+    out[k] = c;
   }
   if (!out.market) throw new Error('request.market: required');
   if (!out.by) throw new Error('request.by: required');

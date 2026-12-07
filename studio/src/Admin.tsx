@@ -1,10 +1,16 @@
-// Admin pages: stores, skeletons, team. Read-only for now: each says where the setting lives until it is editable here.
-import { useState } from 'react';
-import { CheckIcon, MailPlusIcon, PlusIcon, UploadIcon } from 'lucide-react';
-import type { Me, Member, SkeletonInfo, StoreSummary } from '../shared/types.ts';
-import { useLoad } from './api.ts';
-import { Chip, PageHeader, Path, Problem, SkeletonPreview, SkeletonSummary, Soon } from './ui.tsx';
+// Admin pages: stores, skeletons, team. Stores and team are read-only for now: each says where the setting lives until it
+// is editable here. Skeletons can be uploaded: from a live page's link or a template file, saved in staging by pdp-sync.yml.
+import { useCallback, useEffect, useState } from 'react';
+import { CheckIcon, CircleCheckIcon, Loader2Icon, MailPlusIcon, PlusIcon, UploadIcon } from 'lucide-react';
+import type { Kind, Me, Member, RunDetail, RunInfo, SkeletonInfo, SkeletonInput, Started, StoreSummary } from '../shared/types.ts';
+import { api, running, useLoad } from './api.ts';
+import { Chip, ExtLink, PageHeader, Path, Problem, SkeletonPreview, SkeletonSummary, Soon } from './ui.tsx';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
@@ -65,11 +71,23 @@ export function StoresPage({ me }: { me: Me }) {
 export function SkeletonsPage({ store }: { store: StoreSummary }) {
   const skeletons = useLoad<SkeletonInfo[]>(`/stores/${store.key}/skeletons`);
   const [preview, setPreview] = useState<SkeletonInfo | null>(null);
+  const [uploading, setUploading] = useState(false);
+  // done: the run ended (or there is no run to follow), so another upload may start.
+  const [added, setAdded] = useState<{ name: string; run: RunInfo | null; done: boolean } | null>(null);
+  const reload = skeletons.reload;
+  const finished = useCallback(() => {
+    setAdded((a) => (a && !a.done ? { ...a, done: true } : a));
+    reload();
+  }, [reload]);
   return (
     <div className="space-y-8">
-      <PageHeader title="Skeletons" description={`The page structures strategists build on: templates in ${store.name}'s staging theme.`}>
-        <Soon label="Upload skeleton" why={`Not connected yet: skeletons are listed in stores/${store.key}.json (studio.skeletons)`} icon={<UploadIcon aria-hidden />} />
+      <PageHeader title="Skeletons" description={`The page structures strategists build on: templates in ${store.name}'s staging theme. Upload one from a live page's link or a template file.`}>
+        <Button type="button" variant="outline" onClick={() => setUploading(true)} disabled={!!added && !added.done}>
+          <UploadIcon aria-hidden />
+          Upload skeleton
+        </Button>
       </PageHeader>
+      {added && <UploadProgress key={added.run?.id ?? added.name} name={added.name} run={added.run} onDone={finished} />}
       <Problem text={skeletons.error} />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-3">
         {!skeletons.data && !skeletons.error && (
@@ -88,7 +106,179 @@ export function SkeletonsPage({ store }: { store: StoreSummary }) {
         ))}
       </div>
       {preview && <SkeletonPreview skeleton={preview} onClose={() => setPreview(null)} />}
+      {uploading && (
+        <UploadDialog
+          store={store}
+          onClose={() => setUploading(false)}
+          onStarted={(name, run) => {
+            setUploading(false);
+            setAdded({ name, run, done: !run });
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** The upload's run, until it has added the skeleton (then the list reloads) or been refused. */
+function UploadProgress({ name, run, onDone }: { name: string; run: RunInfo | null; onDone: () => void }) {
+  const [poll, setPoll] = useState(5_000);
+  const r = useLoad<RunDetail>(run ? `/runs/${run.id}` : null, poll).data ?? run;
+  const ended = !!r && !running(r);
+  useEffect(() => {
+    if (!ended) return;
+    setPoll(0);
+    onDone();
+  }, [ended, onDone]);
+  if (!r)
+    return (
+      <Alert>
+        <AlertTitle>Adding “{name}”.</AlertTitle>
+        <AlertDescription>Refresh this page in a minute to see it.</AlertDescription>
+      </Alert>
+    );
+  if (r.state === 'succeeded')
+    return (
+      <Alert>
+        <CircleCheckIcon aria-hidden />
+        <AlertTitle>“{name}” is added.</AlertTitle>
+        <AlertDescription>It is in the list below, and in New PDP for everyone on the team.</AlertDescription>
+      </Alert>
+    );
+  if (ended)
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>“{name}” was not added.</AlertTitle>
+        <AlertDescription>
+          <p>
+            The check refused it or the run stopped. <ExtLink href={r.url}>Open the run</ExtLink> and read the line that starts with REFUSED.
+          </p>
+        </AlertDescription>
+      </Alert>
+    );
+  return (
+    <Alert>
+      <Loader2Icon className="animate-spin" aria-hidden />
+      <AlertTitle>Adding “{name}” to staging…</AlertTitle>
+      <AlertDescription>
+        <p>
+          About a minute. Nothing changes on live. <ExtLink href={r.url}>Open the run</ExtLink>
+        </p>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+const MAX_FILE = 2_000_000;
+
+function UploadDialog({ store, onClose, onStarted }: { store: StoreSummary; onClose: () => void; onStarted: (name: string, run: RunInfo | null) => void }) {
+  const [from, setFrom] = useState<'url' | 'file'>('url');
+  const [name, setName] = useState('');
+  const [purpose, setPurpose] = useState('');
+  const [url, setUrl] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [kind, setKind] = useState<Kind>('page');
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+
+  const pick = (f: File | null): void => {
+    setFile(f);
+    setError(f && f.size > MAX_FILE ? 'That file is over 2 MB: it is not a template.' : null);
+    // A theme's file names say it: product.<name>.json or page.<name>.json.
+    if (f?.name.startsWith('product')) setKind('product');
+    else if (f?.name.startsWith('page')) setKind('page');
+  };
+  const send = async (): Promise<void> => {
+    setSending(true);
+    setError(null);
+    try {
+      // A theme names its templates product.<name>.json or page.<name>.json: uploaded as the wrong kind, builds would get the wrong page type (a PDP with no buy box).
+      const named = from === 'file' ? /^(product|page)\./.exec(file?.name ?? '')?.[1] : undefined;
+      if (named && named !== kind) throw new Error(`The file name says it is a ${named === 'product' ? 'product page' : 'page'} template: pick ${named === 'product' ? 'Product page' : 'Page'}.`);
+      const body: SkeletonInput = from === 'url' ? { name, for: purpose, url } : { name, for: purpose, kind, file: (await file?.text()) ?? '' };
+      const r = await api<Started>(`/stores/${store.key}/skeletons`, { body });
+      onStarted(name.trim(), r.run);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setSending(false);
+    }
+  };
+  const ready = name.trim() && purpose.trim() && (from === 'url' ? url.trim() : file && file.size <= MAX_FILE);
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <form
+          className="grid gap-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Upload skeleton</DialogTitle>
+            <DialogDescription>A page structure the team can build on. It is saved in the staging theme; nothing changes on live.</DialogDescription>
+          </DialogHeader>
+          <RadioGroup value={from} onValueChange={(v) => setFrom(v === 'file' ? 'file' : 'url')} aria-label="Upload from" className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ['url', 'Live page link'],
+                ['file', 'Template file'],
+              ] as const
+            ).map(([v, label]) => (
+              <Label key={v} className="flex cursor-pointer items-center gap-2.5 rounded-lg border-2 px-3 py-2.5 has-data-[state=checked]:border-ring">
+                <RadioGroupItem value={v} />
+                {label}
+              </Label>
+            ))}
+          </RadioGroup>
+          <div className="grid gap-2">
+            <Label htmlFor="sk-name">Name</Label>
+            <Input id="sk-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Story advertorial" required />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="sk-for">What it is for</Label>
+            <Input id="sk-for" value={purpose} onChange={(e) => setPurpose(e.target.value)} maxLength={200} placeholder="Story / listicle page before the PDP" required />
+          </div>
+          {from === 'url' ? (
+            <div className="grid gap-2">
+              <Label htmlFor="sk-url">Page link</Label>
+              <Input id="sk-url" type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={`https://${store.domain}/pages/…`} required />
+              <p className="text-xs text-muted-foreground">A product page or page of {store.domain} that shoppers can open now. The skeleton uses that page's template.</p>
+            </div>
+          ) : (
+            <>
+              <div className="grid gap-2">
+                <Label htmlFor="sk-file">Template file</Label>
+                <Input id="sk-file" type="file" accept=".json,application/json" onChange={(e) => pick(e.target.files?.[0] ?? null)} required />
+                <p className="text-xs text-muted-foreground">A .json file from a theme's templates folder. Every section it uses must already be in this theme.</p>
+              </div>
+              <RadioGroup value={kind} onValueChange={(v) => setKind(v === 'product' ? 'product' : 'page')} aria-label="Template for" className="flex flex-wrap gap-x-5 gap-y-2">
+                {(
+                  [
+                    ['product', 'Product page'],
+                    ['page', 'Page'],
+                  ] as const
+                ).map(([v, label]) => (
+                  <Label key={v} className="flex cursor-pointer items-center gap-2 font-normal">
+                    <RadioGroupItem value={v} />
+                    {label}
+                  </Label>
+                ))}
+              </RadioGroup>
+            </>
+          )}
+          <Problem text={error} />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="make" disabled={sending || !ready}>
+              {sending ? 'Checking…' : 'Upload'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

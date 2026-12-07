@@ -16,7 +16,7 @@ import {
 } from './staging.ts';
 import { appScopes, publish, restoreProduct, scopeProblems } from './publish.ts';
 import { checkoutTest } from './checkout.ts';
-import { buildCheck, land, prompt } from './studio.ts';
+import { addSkeleton, buildCheck, land, prompt } from './studio.ts';
 
 const USAGE = `usage: node src/cli.ts <command> --store <name>
   status                                         live vs lock vs staging (read-only)
@@ -31,8 +31,9 @@ const USAGE = `usage: node src/cli.ts <command> --store <name>
   access                                         the connector app's scopes: products, pages and Files, no themes (read-only)
   PDP Studio builds (pdp-build.yml), --request is the form as JSON:
   build-check --template <file> --skeleton <id> --request <json>          refuse a build before it starts (read-only)
-  build-prompt --template <file> --skeleton <id> --request <json> --brand-brain <dir> --out <dir>   print the prompt
-  land --template <file> --skeleton <id> --request <json> --from <dir> --run <id>   the build's new files into staging`;
+  build-prompt --template <file> --skeleton <id> --request <json> --brand-brain <dir> --out <dir> --staging <dir>   print the prompt
+  land --template <file> --skeleton <id> --request <json> --from <dir> --run <id>   the build's new files into staging
+  skeleton-add --data <json>   a skeleton from the Studio's Skeletons › Upload into staging`;
 
 const say = (s = ''): void => console.log(s);
 const fail = (m: string): never => {
@@ -436,6 +437,8 @@ async function main(): Promise<number> {
       run: { type: 'string' },
       'brand-brain': { type: 'string' },
       out: { type: 'string' },
+      staging: { type: 'string' },
+      data: { type: 'string' },
     },
   });
   const [cmd] = positionals;
@@ -469,12 +472,13 @@ async function main(): Promise<number> {
       return problems.length ? 1 : 0;
     }
     case 'build-check': buildCheck(store, need(o.template, 'template'), need(o.skeleton, 'skeleton'), need(o.request, 'request')); return 0;
-    case 'build-prompt': say(prompt(store, need(o.template, 'template'), need(o.skeleton, 'skeleton'), need(o.request, 'request'), need(o['brand-brain'], 'brand-brain'), need(o.out, 'out'))); return 0;
+    case 'build-prompt': say(prompt(store, need(o.template, 'template'), need(o.skeleton, 'skeleton'), need(o.request, 'request'), need(o['brand-brain'], 'brand-brain'), need(o.out, 'out'), need(o.staging, 'staging'))); return 0;
     case 'land': {
       const run = Number(need(o.run, 'run'));
       if (!Number.isSafeInteger(run)) throw new Error('--run must be the workflow run id');
       return land(store, need(o.template, 'template'), need(o.skeleton, 'skeleton'), need(o.request, 'request'), need(o.from, 'from'), run) ? 0 : 1;
     }
+    case 'skeleton-add': return addSkeleton(store, need(o.data, 'data')) ? 0 : 1;
     default: throw new Error(`unknown command ${cmd}\n${USAGE}`);
   }
 }

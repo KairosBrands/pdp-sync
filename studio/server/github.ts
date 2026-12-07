@@ -36,22 +36,25 @@ type TreeNode = { entries: { name: string; type: string; object: BlobNode }[] } 
 const BLOB = '... on Blob { text isTruncated }';
 const DIR = `... on Tree { entries { name type object { ${BLOB} } } }`;
 
-/** Staging's templates, pdp-sync's lock and push records, and the Studio's notes, in one read. */
+/** Staging's templates and section names, pdp-sync's lock and push records, the Studio's notes and added skeletons, in one read. */
 export async function readStaging(token: string, repo: string, branch: string): Promise<StagingRead> {
   const [owner = '', name = ''] = repo.split('/');
   const at = (p: string): string => `${branch}:${p}`;
-  const res = await call<{ data?: { repository: { lock: BlobNode; pushes: TreeNode; notes: TreeNode; templates: TreeNode } | null }; errors?: { message: string }[] }>(token, '/graphql', {
+  type Repo = { lock: BlobNode; pushes: TreeNode; notes: TreeNode; skeletons: TreeNode; templates: TreeNode; sections: TreeNode };
+  const res = await call<{ data?: { repository: Repo | null }; errors?: { message: string }[] }>(token, '/graphql', {
     method: 'POST',
     body: JSON.stringify({
-      query: `query ($owner: String!, $name: String!, $lock: String!, $pushes: String!, $notes: String!, $templates: String!) {
+      query: `query ($owner: String!, $name: String!, $lock: String!, $pushes: String!, $notes: String!, $skeletons: String!, $templates: String!, $sections: String!) {
         repository(owner: $owner, name: $name) {
           lock: object(expression: $lock) { ${BLOB} }
           pushes: object(expression: $pushes) { ${DIR} }
           notes: object(expression: $notes) { ${DIR} }
+          skeletons: object(expression: $skeletons) { ${DIR} }
           templates: object(expression: $templates) { ... on Tree { entries { name type } } }
+          sections: object(expression: $sections) { ... on Tree { entries { name type } } }
         }
       }`,
-      variables: { owner, name, lock: at('.page-clone/live.lock.json'), pushes: at('.page-clone/pushes'), notes: at('.pdp-studio'), templates: at('templates') },
+      variables: { owner, name, lock: at('.page-clone/live.lock.json'), pushes: at('.page-clone/pushes'), notes: at('.pdp-studio'), skeletons: at('.pdp-studio/skeletons'), templates: at('templates'), sections: at('sections') },
     }),
   });
   const r = res.data?.repository;
@@ -61,7 +64,8 @@ export async function readStaging(token: string, repo: string, branch: string): 
   let lock = r.lock?.text ?? null;
   // ponytail: GraphQL cuts big blobs; the lock is the one file that can be big, so it alone falls back to the raw read.
   if (r.lock?.isTruncated) lock = await rawFile(token, repo, branch, '.page-clone/live.lock.json');
-  return { lock, templates: (r.templates?.entries ?? []).filter((e) => e.type === 'blob').map((e) => e.name), notes: files(r.notes), records: files(r.pushes) };
+  const names = (t: TreeNode): string[] => (t?.entries ?? []).filter((e) => e.type === 'blob').map((e) => e.name);
+  return { lock, templates: names(r.templates), sections: names(r.sections), notes: files(r.notes), records: files(r.pushes), skeletons: files(r.skeletons) };
 }
 
 async function rawFile(token: string, repo: string, branch: string, path: string): Promise<string> {

@@ -2,13 +2,14 @@
 // runs, and what a build may land in staging (new files only, named for the page). The workflow is pdp-build.yml.
 import fs from 'node:fs';
 import path from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { isProtected, isThemePath, stripComment, undefinedBlocks } from './rules.ts';
 import { readTheme } from './shopify.ts';
 import { commitAndPush, ROOT, syncClone, type Store } from './staging.ts';
 
-import { kindOf, NOTES, parseRequest, parseStudio, templateParts, type BuildRequest, type PageNotes, type Skeleton, type Studio } from './studio-form.ts';
+import { kindOf, mergeSkeletons, NOTES, parseRequest, parseSkeleton, parseSkeletonUpload, parseStudio, SKELETONS, templateParts, type BuildRequest, type PageNotes, type Skeleton, type Studio } from './studio-form.ts';
 
-export { kindOf, LIMITS, NOTES, parseRequest, parseStudio, templateParts, type BuildRequest, type Kind, type PageNotes, type Skeleton, type Studio } from './studio-form.ts';
+export { kindOf, LIMITS, NOTES, parseRequest, parseSkeletonUpload, parseStudio, templateParts, type BuildRequest, type Kind, type PageNotes, type Skeleton, type Studio } from './studio-form.ts';
 
 const MAX_SECTIONS = 25; // Shopify refuses a JSON template with more
 type Json = Record<string, unknown>;
@@ -18,6 +19,13 @@ const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && 
 export function loadStudio(store: Store): Studio {
   const file = path.join(ROOT, 'stores', `${store.key}.json`);
   return parseStudio((JSON.parse(fs.readFileSync(file, 'utf8')) as Json).studio, file);
+}
+
+/** The store file's skeletons, then the ones added in the Studio: `.pdp-studio/skeletons/` in the staging checkout `dir`. */
+export function skeletonsOf(studio: Studio, dir: string): Skeleton[] {
+  const folder = path.join(dir, SKELETONS);
+  const files = fs.existsSync(folder) ? fs.readdirSync(folder).filter((f) => f.endsWith('.json')).sort() : [];
+  return mergeSkeletons(studio.skeletons, files.map((f) => parseSkeleton(fs.readFileSync(path.join(folder, f), 'utf8'))));
 }
 
 // --- what a build may land -------------------------------------------------------------------------------------------
@@ -136,18 +144,19 @@ export function buildCheck(store: Store, template: string, skeletonId: string, r
   const studio = loadStudio(store);
   parseRequest(requestJson);
   if (!templateParts(template)) throw new Error(`${template}: must be templates/product.<slug>.json or templates/page.<slug>.json, slug in lowercase letters, digits and hyphens`);
-  const skeleton = studio.skeletons.find((s) => s.id === skeletonId) ?? null;
-  if (!skeleton) throw new Error(`no skeleton "${skeletonId}" for ${store.key} (stores/${store.key}.json, studio.skeletons)`);
-  if (kindOf(skeleton.template) !== templateParts(template)?.kind) throw new Error(`${template} and the skeleton ${skeleton.template} are not the same kind of template`);
   const dir = syncClone(store);
+  const skeleton = skeletonsOf(studio, dir).find((s) => s.id === skeletonId) ?? null;
+  if (!skeleton) throw new Error(`no skeleton "${skeletonId}" for ${store.key} (stores/${store.key}.json studio.skeletons, or ${SKELETONS}/ in staging)`);
+  if (kindOf(skeleton.template) !== templateParts(template)?.kind) throw new Error(`${template} and the skeleton ${skeleton.template} are not the same kind of template`);
   if (!fs.existsSync(path.join(dir, skeleton.template))) throw new Error(`the skeleton ${skeleton.template} is not in staging`);
   if (fs.existsSync(path.join(dir, template)) || fs.existsSync(path.join(dir, NOTES, `${path.posix.basename(template, '.json')}.json`))) throw new Error(`${template} already exists in staging: pick another name`);
   output({ repo: repoOf(store), skeleton_template: skeleton.template });
 }
 
-export function prompt(store: Store, template: string, skeletonId: string, requestJson: string, brandBrainDir: string, outDir: string): string {
+/** `stagingDir`: the build's read-only checkout of staging, where the uploaded skeletons are. */
+export function prompt(store: Store, template: string, skeletonId: string, requestJson: string, brandBrainDir: string, outDir: string, stagingDir: string): string {
   const studio = loadStudio(store);
-  const skeleton = studio.skeletons.find((s) => s.id === skeletonId);
+  const skeleton = skeletonsOf(studio, stagingDir).find((s) => s.id === skeletonId);
   if (!skeleton) throw new Error(`no skeleton "${skeletonId}"`);
   return buildPrompt({ store, studio, skeleton, template, request: parseRequest(requestJson), brandBrainDir, outDir });
 }
@@ -159,10 +168,10 @@ export function prompt(store: Store, template: string, skeletonId: string, reque
 export function land(store: Store, template: string, skeletonId: string, requestJson: string, from: string, run: number): boolean {
   const studio = loadStudio(store);
   const request = parseRequest(requestJson);
-  const skeleton = studio.skeletons.find((s) => s.id === skeletonId);
+  const dir = syncClone(store);
+  const skeleton = skeletonsOf(studio, dir).find((s) => s.id === skeletonId);
   if (!skeleton) throw new Error(`no skeleton "${skeletonId}"`);
   const changes = parseChanges(fs.readFileSync(path.join(from, 'changes.txt'), 'utf8'));
-  const dir = syncClone(store);
   const staging = readTheme(dir);
   const check = checkLanding({ changes, template, existing: new Set(Object.keys(staging.snapshot)), protectedPaths: store.protected });
   const bytes = new Map(check.add.map((p) => [p, fs.readFileSync(path.join(from, 'files', p))]));
@@ -190,6 +199,64 @@ export function land(store: Store, template: string, skeletonId: string, request
   fs.writeFileSync(notesFile, `${JSON.stringify(notes, null, 2)}\n`);
   const commit = commitAndPush(dir, store, `PDP Studio build ${path.posix.basename(template, '.json')}: ${request.market}${request.angle ? ` / ${request.angle}` : ''}\n\nRequested by ${request.by}; run ${run}; ${check.add.length} new file(s) from the skeleton ${skeleton.template}.`);
   say(`landed ${check.add.length} file(s) in ${store.stagingBranch} @ ${commit.slice(0, 7)}: ${check.add.join(', ')}`);
+  output({ commit });
+  return true;
+}
+
+/** The section types a template uses that the theme has no file for (Shopify refuses the template). */
+export function missingSections(json: string, has: (p: string) => boolean): string[] {
+  const t: unknown = JSON.parse(stripComment(json.replace(/\r\n/g, '\n')));
+  if (!isObj(t) || !isObj(t.sections)) return [];
+  const out: string[] = [];
+  for (const [id, sec] of Object.entries(t.sections)) {
+    const type = isObj(sec) && typeof sec.type === 'string' ? sec.type : '';
+    if (type && !type.startsWith('shopify://') && !has(`sections/${type}.liquid`)) out.push(`section "${id}" is a "${type}", and this theme has no sections/${type}.liquid`);
+  }
+  return out;
+}
+
+const MAX_TEMPLATE_BYTES = 2_000_000;
+
+/**
+ * Skeletons › Upload: one skeleton into staging, as `.pdp-studio/skeletons/<id>.json`. An uploaded template file lands as a
+ * new templates/<kind>.skeleton-<id>.json after the same checks a build's template gets, plus "every section is in this
+ * theme"; a live page's template is already in staging. Never changes or replaces a file. Returns false when refused.
+ */
+export function addSkeleton(store: Store, json: string): boolean {
+  const studio = loadStudio(store);
+  const up = parseSkeletonUpload(json);
+  const dir = syncClone(store);
+  const staging = readTheme(dir);
+  const has = (p: string): boolean => p in staging.snapshot;
+  const problems: string[] = [];
+  const skeletons = skeletonsOf(studio, dir);
+  if (skeletons.some((s) => s.id === up.id)) problems.push(`there is already a skeleton "${up.id}": pick another name`);
+  else if (fs.existsSync(path.join(dir, SKELETONS, `${up.id}.json`))) problems.push(`${SKELETONS}/${up.id}.json is already in staging`);
+  let text: string | null = null;
+  if (up.file) {
+    try {
+      text = gunzipSync(Buffer.from(up.file, 'base64'), { maxOutputLength: MAX_TEMPLATE_BYTES }).toString('utf8');
+    } catch {
+      problems.push(`the uploaded file is not gzip, or it is over ${MAX_TEMPLATE_BYTES / 1e6} MB unpacked`);
+    }
+    if (has(up.template)) problems.push(`${up.template} is already in staging`);
+    if (text !== null) {
+      const shape = checkTemplate(text);
+      problems.push(...shape);
+      if (!shape.length) problems.push(...missingSections(text, has), ...undefinedBlocks(up.template, new Map([...staging.text, [up.template, text]]), has));
+    }
+  } else if (skeletons.some((s) => s.template === up.template)) problems.push(`${up.template} is already a skeleton`);
+  else if (!has(up.template)) problems.push(`${up.template} is not in staging: bring live into staging first, then add the skeleton again`);
+  if (problems.length) {
+    say(`REFUSED, nothing added:\n${problems.map((p) => `  ${p}`).join('\n')}`);
+    return false;
+  }
+  if (text !== null) fs.writeFileSync(path.join(dir, up.template), `${JSON.stringify(JSON.parse(stripComment(text.replace(/\r\n/g, '\n'))), null, 2)}\n`);
+  const { file: _, ...record } = up;
+  fs.mkdirSync(path.join(dir, SKELETONS), { recursive: true });
+  fs.writeFileSync(path.join(dir, SKELETONS, `${up.id}.json`), `${JSON.stringify({ ...record, at: new Date().toISOString() }, null, 2)}\n`);
+  const commit = commitAndPush(dir, store, `PDP Studio skeleton ${up.id}: ${up.name}\n\nAdded by ${up.by}; ${text !== null ? `new template ${up.template} from an uploaded file` : `the live page's template ${up.template}`}.`);
+  say(`added the skeleton "${up.name}" (${up.template}) in ${store.stagingBranch} @ ${commit.slice(0, 7)}`);
   output({ commit });
   return true;
 }

@@ -19,12 +19,12 @@ The API never writes to Shopify or to a repo itself. Every write is a GitHub Act
 | Status | Chips as in the mock: Draft / building, Build failed, Ready to review, Publishing / Waiting for approval, On live theme, Live, Check needed. |
 | URL | Staging preview (`?view=<suffix>&preview_theme_id=<staging>`), then the live theme URL, then the live product or page once turned on. |
 | Checkout | The add to cart → checkout test pdp-sync runs at Turn on (Firing / Broken / Unconfirmed). |
-| Ads running, "Sync now", 24h sync | Off: Meta ads are not connected, so the sync bar says "– ads running (not connected)" and the Ads running column shows a dimmed "–". "Sync now" became "Bring live into staging" (admin). |
+| Ads running, "Sync now", 24h sync | Off: Meta ads are not connected, so the sync bar says "– ads running (not connected)" and the Ads running column shows a dimmed "–". "Sync now" became "Bring live into staging" (admin). Left out for now. To connect it: an admin of the store's Meta Business account gives read-only access (View performance) to the ad account; the Studio then counts, per page, the active ads whose link goes to it. |
 | New PDP wizard | Real: skeleton → market + angle (warns when a page like it exists) → brief → Generate (starts `pdp-build.yml`) → live progress → staging URL. |
 | Docs upload | Off (put links in the brief). |
 | "Your PDP is live" + email | "Ready to review": the build lands in staging only. No email; the page shows up in the library. |
 | Stores: Add store / Connect with Shopify | Off: a store is `stores/<key>.json` with a `studio` part (below). |
-| Skeletons: Upload skeleton | Off: skeletons are listed in `stores/<key>.json`; the preview lists the template's sections from staging. |
+| Skeletons: Upload skeleton | Real (admins): from a live page link of the store (its template is found from the sections the page shows; `?view=<name>` picks one when several fit) or a template `.json` file whose sections are all in the theme. Starts `pdp-sync.yml` `skeleton`, which checks it again and commits `.pdp-studio/skeletons/<id>.json` (and, for a file, `templates/<kind>.skeleton-<id>.json`) to staging. Nothing goes to live; no deploy needed. Removing an uploaded skeleton: delete its file in staging. |
 | Team: Invite by email, store checkboxes | Read-only: the team is the `TEAM` environment variable on Vercel. |
 | (not in the mock) | Admin buttons per row: Publish (push to the live theme), Turn on (publish to a product or page), Undo (rollback). |
 
@@ -85,7 +85,7 @@ Never set `DEV_USER` on Vercel. It only works under `npm run dev` on localhost a
 
 ### A store in the Studio
 
-`stores/<key>.json` gets a `studio` part (Ripping's is the example): `brand`, `checkout`, `bundles`, `products` (handles a product page can be shown on, first = default), `previewPage` (a live page that previews page templates through `?view=`), `brandBrain` (`brands/<name>` or `null`) and `skeletons` (`id`, `name`, `for`, `template`, `example`). The Studio bundles `stores/*.json` at build time (one import per store in `studio/server/stores.ts`), so a store change needs a deploy.
+`stores/<key>.json` gets a `studio` part (Ripping's is the example): `brand`, `checkout`, `bundles`, `products` (handles a product page can be shown on, first = default), `previewPage` (a live page that previews page templates through `?view=`), `brandBrain` (`brands/<name>` or `null`) and `skeletons` (`id`, `name`, `for`, `template`, `example`). Skeletons uploaded in the Studio live in staging (`.pdp-studio/skeletons/`) and come after these; an upload never replaces one with the same id. The Studio bundles `stores/*.json` at build time (one import per store in `studio/server/stores.ts`), so a store change needs a deploy.
 
 ## Run it locally
 

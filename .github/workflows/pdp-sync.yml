@@ -22,9 +22,9 @@ on:
         description: What to run
         type: choice
         required: true
-        options: [status, pull, push, publish, rollback]
+        options: [status, pull, push, publish, rollback, skeleton]
       template:
-        description: "push: templates/product.<slug>.json or templates/page.<slug>.json"
+        description: "push: templates/product.<slug>.json or templates/page.<slug>.json. skeleton: its template (the run's title)"
         required: false
       include:
         description: "push: extra files, space separated"
@@ -34,6 +34,9 @@ on:
         required: false
       handle:
         description: "publish: the product or page handle"
+        required: false
+      skeleton:
+        description: "skeleton: what PDP Studio's Skeletons › Upload sends (JSON; an uploaded template file inside is gzip + base64)"
         required: false
       requested_by:
         description: "Who asked (PDP Studio fills this in; shown in the push record)"
@@ -72,7 +75,7 @@ jobs:
           git config --global user.name "pdp-sync"
           git config --global user.email "pdp-sync@users.noreply.github.com"
           git config --global url."https://x-access-token:${STAGING_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
-      - name: Read-only check, or the pull
+      - name: Read-only check, or the pull, or adding a skeleton to staging
         id: run
         env:
           SHOPIFY_CLI_THEME_TOKEN: ${{ secrets.SHOPIFY_CLI_THEME_TOKEN }}
@@ -81,10 +84,12 @@ jobs:
           TEMPLATE: ${{ inputs.template }}
           INCLUDE: ${{ inputs.include }}
           PUSH_ID: ${{ inputs.push_id }}
+          SKELETON: ${{ inputs.skeleton }}
           PDP_SYNC_BY: ${{ inputs.requested_by }}
         run: |
           case "$COMMAND" in
             pull) node src/cli.ts pull --store "$STORE" ;;
+            skeleton) node src/cli.ts skeleton-add --store "$STORE" --data "$SKELETON" ;;
             push) node src/cli.ts plan --store "$STORE" --template "$TEMPLATE" $(for f in $INCLUDE; do printf -- '--include %s ' "$f"; done) ;;
             rollback) node src/cli.ts rollback --store "$STORE" --push "$PUSH_ID" --dry-run ;;
             *) node src/cli.ts status --store "$STORE" ;;
