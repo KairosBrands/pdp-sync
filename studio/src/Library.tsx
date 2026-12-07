@@ -131,7 +131,7 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
                   <TableRow className="hover:bg-transparent">
                     <TableHead className="w-[24%] pl-3">Angle / page</TableHead>
                     <TableHead>URL</TableHead>
-                    <TableHead className="w-32">Status</TableHead>
+                    <TableHead className="w-40">Status</TableHead>
                     <TableHead className="w-24">Ads running</TableHead>
                     <TableHead className="w-36">Checkout</TableHead>
                     {admin && (
