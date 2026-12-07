@@ -7,7 +7,8 @@ import '../styles.css';
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 const poppins = Poppins({ subsets: ['latin'], weight: ['500', '600', '700'], variable: '--font-poppins' });
 
-export const metadata: Metadata = { title: 'PDP Studio', robots: { index: false, follow: false } };
+// No title here: each screen names the tab itself (PageHeader), and a title here would win after every click.
+export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 // The page background each person picked in the sidebar, set before the first paint so it never flashes. Navy (the
 // client's look) unless they picked White. Kept in their browser only, so it costs no request.

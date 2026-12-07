@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 export default function NotFound() {
   return (
     <main className="grid min-h-svh place-items-center bg-sidebar p-4">
+      <title>Page not found · PDP Studio</title>
       <Card className="w-full max-w-[420px]">
         <CardHeader>
           <CardTitle>

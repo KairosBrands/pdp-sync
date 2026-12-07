@@ -11,12 +11,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 export function PageHeader({ title, description, children }: { title: string; description?: ReactNode; children?: ReactNode }) {
-  // The tab says which screen this is (and on a run, how the build stands).
-  useEffect(() => {
-    document.title = `${title} · PDP Studio`;
-  }, [title]);
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+      {/* The tab says which screen this is (and on a run, how the build stands). React puts it in the head. */}
+      <title>{`${title} · PDP Studio`}</title>
       <div className="min-w-0 flex-[1_1_20rem] space-y-1.5">
         <h1 className="text-[clamp(1.625rem,3vw,2.125rem)] leading-[1.1] font-semibold">{title}</h1>
         {description && <div className="text-pretty text-muted-foreground">{typeof description === 'string' ? <p className="max-w-[70ch]">{description}</p> : description}</div>}
@@ -42,14 +40,25 @@ export const ExtLink = ({ href, children, className }: { href: string; children:
   </a>
 );
 
-/** "3 hours ago", with the date and time on hover. */
+// How times read, per person (Settings): 'exact' for the date and time, anything else for how long ago.
+export const TIMES_KEY = 'pdp-studio-times';
+export const exactTime = (iso: string): string => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+/** "3 hours ago" with the date and time on hover, or the other way round when Settings says so. */
 export const When = ({ iso }: { iso: string }) => {
   const words = ago(iso);
-  return words ? (
-    <time dateTime={iso} title={new Date(iso).toLocaleString()}>
-      {words}
+  if (!words) return null;
+  let exact = false;
+  try {
+    exact = localStorage.getItem(TIMES_KEY) === 'exact';
+  } catch {
+    // storage blocked (or no browser): how long ago
+  }
+  return (
+    <time dateTime={iso} title={exact ? words : exactTime(iso)}>
+      {exact ? exactTime(iso) : words}
     </time>
-  ) : null;
+  );
 };
 
 /** Copies a link; says "Copied" for a moment, or how to copy it by hand when the browser refuses. */

@@ -3,7 +3,7 @@
 import { createContext, use, useState, type ComponentType, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutListIcon, LayoutTemplateIcon, Loader2Icon, LogOutIcon, PlusIcon, ShieldCheckIcon, StoreIcon, UserIcon, UsersIcon } from 'lucide-react';
+import { LayoutListIcon, LayoutTemplateIcon, Loader2Icon, LogOutIcon, PlusIcon, SettingsIcon, ShieldCheckIcon, StoreIcon, UserIcon, UsersIcon } from 'lucide-react';
 import type { Me, StoreSummary } from '../shared/types.ts';
 import { signOutAction } from './app/actions.ts';
 import { useLoad } from './api.ts';
@@ -43,12 +43,12 @@ const ADMIN: readonly Item[] = [
 const STORE_KEY = 'pdp-studio-store';
 // The page background, per person: kept in their browser (src/app/layout.tsx reads it before the first paint).
 const PAGE_KEY = 'pdp-studio-page';
-type Page = 'white' | 'navy';
+export type Page = 'white' | 'navy';
 
-type Studio = { me: Me; store: StoreSummary };
+type Studio = { me: Me; store: StoreSummary; page: Page; setPage: (p: Page) => void };
 const StudioContext = createContext<Studio | null>(null);
 
-/** The signed-in person and the store they are working on. Only inside the shell. */
+/** The signed-in person, the store they are working on and their page background. Only inside the shell. */
 export function useStudio(): Studio {
   const s = use(StudioContext);
   if (!s) throw new Error('useStudio is only for pages inside the Studio shell');
@@ -57,7 +57,12 @@ export function useStudio(): Studio {
 
 /** A page only admins see; the API refuses members anyway. */
 export function AdminOnly({ children }: { children: ReactNode }) {
-  return useStudio().me.role === 'admin' ? children : <Problem text="Only an admin can see this page." />;
+  return useStudio().me.role === 'admin' ? children : (
+    <>
+      <title>PDP Studio</title>
+      <Problem text="Only an admin can see this page." />
+    </>
+  );
 }
 
 const SignOut = ({ children, className }: { children: ReactNode; className?: string }) => (
@@ -88,6 +93,7 @@ export function Shell({ children }: { children: ReactNode }) {
   if (!me.data)
     return (
       <div className="grid min-h-svh place-items-center bg-sidebar p-4">
+        <title>PDP Studio</title>
         <Card className="w-full max-w-[420px]">
           <CardHeader>
             <CardTitle>
@@ -145,15 +151,15 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-sidebar-primary font-heading text-[0.8125rem] font-semibold text-sidebar-primary-foreground">
                   {m.name.charAt(0).toUpperCase()}
                 </span>
-                <div className="min-w-0 leading-tight">
+                <div className="min-w-0 flex-1 leading-tight">
                   <p className="truncate font-medium text-white">{m.name}</p>
                   <p className="flex items-center gap-1 truncate text-xs">
                     {admin ? <ShieldCheckIcon className="size-3" aria-hidden /> : <UserIcon className="size-3" aria-hidden />}
                     {admin ? 'Admin' : 'Strategist'}
                   </p>
                 </div>
+                <SettingsLink active={current === '/settings'} />
               </div>
-              <Background value={page} onChange={paint} />
               <SignOut>
                 <button type="submit" className="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 font-semibold text-[#ffb39b] hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none">
                   <LogOutIcon className="size-4" aria-hidden />
@@ -161,6 +167,11 @@ export function Shell({ children }: { children: ReactNode }) {
                 </button>
               </SignOut>
             </div>
+            <SidebarMenuButton asChild isActive={current === '/settings'} tooltip="Settings" className="hidden size-8 justify-center p-0 group-data-[collapsible=icon]:flex">
+              <Link href="/settings" aria-label="Settings">
+                <SettingsIcon aria-hidden />
+              </Link>
+            </SidebarMenuButton>
             <SignOut className="hidden group-data-[collapsible=icon]:block">
               <SidebarMenuButton type="submit" tooltip="Sign out" aria-label="Sign out" className="size-8 justify-center p-0">
                 <LogOutIcon aria-hidden />
@@ -175,7 +186,12 @@ export function Shell({ children }: { children: ReactNode }) {
             <span className="font-heading text-lg font-bold text-white">PDP Studio</span>
           </header>
           <div className="w-full max-w-[1180px] px-4 pt-6 pb-16 sm:px-6 md:px-10 md:pt-8">
-            {store ? <StudioContext value={{ me: m, store }}>{children}</StudioContext> : <Problem text="No store is shared with you yet. Ask Kyle for access." />}
+            {store ? <StudioContext value={{ me: m, store, page, setPage: paint }}>{children}</StudioContext> : (
+              <>
+                <title>PDP Studio</title>
+                <Problem text="No store is shared with you yet. Ask Kyle for access." />
+              </>
+            )}
           </div>
         </SidebarInset>
       </SidebarProvider>
@@ -206,27 +222,20 @@ function Nav({ label, items, current }: { label?: string; items: readonly Item[]
   );
 }
 
-/** Navy (the default) or White behind the pages: two buttons, the picked one pressed. Only this person's browser changes. */
-function Background({ value, onChange }: { value: Page; onChange: (p: Page) => void }) {
+/** The way to Settings: a quiet gear beside the account name. */
+function SettingsLink({ active }: { active: boolean }) {
+  const { setOpenMobile } = useSidebar();
   return (
-    <div className="flex items-center justify-between gap-2 px-2 py-1.5">
-      <span id="bg-label" className="text-xs">
-        Background
-      </span>
-      <div role="group" aria-labelledby="bg-label" className="inline-flex rounded-md bg-sidebar-accent p-0.5">
-        {(['navy', 'white'] as const).map((p) => (
-          <button
-            key={p}
-            type="button"
-            aria-pressed={value === p}
-            onClick={() => onChange(p)}
-            className="cursor-pointer rounded-[5px] px-2.5 py-1 text-xs font-semibold text-sidebar-foreground hover:text-white focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none aria-pressed:bg-white aria-pressed:text-sidebar"
-          >
-            {p === 'white' ? 'White' : 'Navy'}
-          </button>
-        ))}
-      </div>
-    </div>
+    <Link
+      href="/settings"
+      aria-label="Settings"
+      title="Settings"
+      aria-current={active ? 'page' : undefined}
+      onClick={() => setOpenMobile(false)}
+      className="grid size-8 shrink-0 place-items-center rounded-md text-sidebar-foreground/55 hover:bg-sidebar-accent hover:text-white focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none aria-[current=page]:text-white"
+    >
+      <SettingsIcon className="size-4" aria-hidden />
+    </Link>
   );
 }
 
