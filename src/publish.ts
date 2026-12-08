@@ -167,24 +167,33 @@ export async function publish(store: Store, pushId: string, handle: string, at?:
 }
 
 /**
- * Rollback step 1: the product (or page) back to its suffix and status from before publish. Safe to run again: one already
- * back is left alone. Only one that still points at this push's template, as publish left it, is changed; anything else
- * (someone edited it, or the record is not what it says) a person decides.
+ * What rollback does to the product (or page) publish changed, from how it is now (null: deleted). Only one still on this
+ * push's template is changed: back to the template from before. Its status goes back too, unless a person changed it by
+ * hand (hid the page, say): theirs stays, so an undo never shows something someone hid. One deleted or moved to another
+ * template no longer uses this push's files, so it is left alone and the files can still go.
  */
-export async function restoreProduct(store: Store, record: PushRecord): Promise<void> {
-  if (!record.product) return;
+export function restorePlan(kind: Kind, suffix: string, now: Pick<Target, 'status' | 'templateSuffix'> | null, before: ProductState, after: ProductState | undefined): { set: ProductState | null; note: string } {
+  if (!now) return { set: null, note: `the ${kind} is gone from the store: nothing to put back` };
+  if (now.templateSuffix === before.templateSuffix && now.status === before.status) return { set: null, note: `already back to template ${before.templateSuffix ?? '(default)'}, ${now.status}` };
+  if (now.templateSuffix !== suffix) return { set: null, note: `now on template ${now.templateSuffix ?? '(default)'}, not this push's: left as it is` };
+  // A publish that stopped before writing `after` left it on this template, shown.
+  const status = now.status === (after ?? { status: SHOWN[kind] }).status ? before.status : now.status;
+  const kept = status === before.status ? '' : ` (kept: changed by hand after publish)`;
+  return { set: { templateSuffix: before.templateSuffix, status }, note: `back to template ${before.templateSuffix ?? '(default)'}, ${status}${kept}` };
+}
+
+/** Rollback step 1: the product (or page) publish changed, found by its id (a new handle still finds it). Safe to run again. */
+export async function restoreProduct(store: Store, record: PushRecord): Promise<string> {
+  if (!record.product) return '';
   allowLive('rollback of a published push');
-  const { handle, id, before } = record.product;
+  const { handle, id, before, after } = record.product;
   const t = templateOf(record.template);
   if (!t) throw new Error(`${record.template} is not a product or page template; nothing rolled back`);
   const token = await adminToken(store);
-  const now = await find(store, token, t.kind, handle);
-  if (now.id !== id) throw new Error(`${t.kind} ${handle} is not the one publish changed; nothing rolled back`);
-  if (now.templateSuffix === before.templateSuffix && now.status === before.status) return;
-  // A publish that stopped before writing `after` left it on this template, shown.
-  const expected = record.product.after ?? { templateSuffix: t.suffix, status: SHOWN[t.kind] };
-  if (now.templateSuffix !== t.suffix || now.templateSuffix !== expected.templateSuffix || now.status !== expected.status) {
-    throw new Error(`${t.kind} ${handle} is not as publish left it (now suffix ${now.templateSuffix ?? '(default)'}, status ${now.status}); nothing rolled back`);
-  }
-  await update(store, token, t.kind, id, before);
+  const d = await gql<{ node: unknown }>(store, token, `query ($id: ID!) { node: ${t.kind}(id: $id) { ${t.kind === 'page' ? PAGE_FIELDS : PRODUCT_FIELDS} } }`, { id });
+  const now = d.node === null ? null : target(t.kind, d.node);
+  if (d.node !== null && !now) throw new Error(`the ${t.kind} ${handle} came back in a shape this tool does not know; nothing rolled back`);
+  const plan = restorePlan(t.kind, t.suffix, now, before, after);
+  if (plan.set) await update(store, token, t.kind, id, plan.set);
+  return `${t.kind} ${now?.handle ?? handle}: ${plan.note}`;
 }
