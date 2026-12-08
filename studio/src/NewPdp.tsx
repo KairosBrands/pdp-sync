@@ -350,7 +350,7 @@ export function RunPage({ id }: { id: number }) {
     return (
       <div className="space-y-8">
         <div className="space-y-4">
-          <PageHeader title="Ready to review" description="In the staging theme, not live. An admin publishes it from the library; a reviewer approves the live write in GitHub." />
+          <PageHeader title="Ready to review" description="In the staging theme, not live. An admin publishes it from the library." />
           <Steps on={5} />
         </div>
         <Card className="max-w-3xl">

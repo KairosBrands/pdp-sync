@@ -98,7 +98,7 @@ export function LibraryPage({ me, store }: { me: Me; store: StoreSummary }) {
               <AlertTitle>The {RUN_WORD[startedRun.what]} has started in GitHub.</AlertTitle>
               <AlertDescription>
                 <p>
-                  {startedRun.what === 'pull' ? 'Nothing is written to live.' : 'In about a minute the row shows Approve in GitHub: a reviewer approves the live write there. Nothing changes for shoppers before that.'}{' '}
+                  {startedRun.what === 'pull' ? 'Nothing is written to live.' : 'It runs in GitHub now: the row updates in a few minutes.'}{' '}
                   <ExtLink href={startedRun.url}>Open the run</ExtLink>
                 </p>
               </AlertDescription>
@@ -411,9 +411,9 @@ function ActionDialog({ action, store, onClose, onStarted }: { action: Action; s
           <DialogHeader>
             <DialogTitle>{COPY[action.kind].title}</DialogTitle>
             <DialogDescription>
-              {action.kind === 'publish' && `pdp-sync copies this page and the new files it uses to the live theme (${store.liveThemeName}). Shoppers see nothing yet: turning it on is the next step. A reviewer approves the live write in GitHub first.`}
-              {action.kind === 'turn-on' && `Points the ${what} at this page and makes it visible, then tests add to cart → checkout. A reviewer approves it in GitHub first.`}
-              {action.kind === 'undo' && `Takes this page's files off the live theme and puts the ${what} back as it was before. A reviewer approves it in GitHub first.`}
+              {action.kind === 'publish' && `pdp-sync copies this page and the new files it uses to the live theme (${store.liveThemeName}). Shoppers see nothing yet: turning it on is the next step.`}
+              {action.kind === 'turn-on' && `Points the ${what} at this page and makes it visible to shoppers, then tests add to cart → checkout.`}
+              {action.kind === 'undo' && `Takes this page's files off the live theme and puts the ${what} back as it was before (one you hid stays hidden).`}
               {action.kind === 'pull' && `Copies the live theme (${store.liveThemeName}) into the staging theme, so new pages start from what shoppers see. Pages that are only in staging stay. Nothing is written to live.`}
             </DialogDescription>
           </DialogHeader>

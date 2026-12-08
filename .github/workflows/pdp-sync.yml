@@ -1,8 +1,8 @@
-# Runs pdp-sync for a person who starts it by hand. Anything that writes to the live store waits for a named reviewer.
+# Runs pdp-sync for a person who starts it by hand. Anything that writes to the live store runs in the pdp-sync-live environment.
 #
 # Set up by the repo admin (Henry), not by this file:
 #   Environment "pdp-sync-read": deployment branches limited to main. Secrets: SHOPIFY_CLI_THEME_TOKEN, STAGING_REPO_TOKEN.
-#   Environment "pdp-sync-live": deployment branches limited to main, required reviewers. Secrets: SHOPIFY_CLI_THEME_TOKEN,
+#   Environment "pdp-sync-live": deployment branches limited to main (no reviewers: a PDP Studio admin's click is the approval). Secrets: SHOPIFY_CLI_THEME_TOKEN,
 #     STAGING_REPO_TOKEN, PDP_SYNC_CLIENT_ID, PDP_SYNC_CLIENT_SECRET.
 #   SHOPIFY_CLI_THEME_TOKEN: a Theme Access password issued for this app only. Shopify has no read-only or per-theme
 #     password, so the read environment holds a write-capable one too; put reviewers on "pdp-sync-read" as well if that matters.
@@ -118,7 +118,7 @@ jobs:
           git config --global user.name "pdp-sync"
           git config --global user.email "pdp-sync@users.noreply.github.com"
           git config --global url."https://x-access-token:${STAGING_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
-      - name: Write to live (approved by a reviewer of pdp-sync-live)
+      - name: Write to live
         env:
           PDP_SYNC_ALLOW_LIVE: "1"
           SHOPIFY_CLI_THEME_TOKEN: ${{ secrets.SHOPIFY_CLI_THEME_TOKEN }}
