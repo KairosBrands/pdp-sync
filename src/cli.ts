@@ -344,7 +344,7 @@ async function rollback(store: Store, id: string, dryRun: boolean, at?: string):
     }
     if (dryRun) {
       say(`rollback ${id} on theme ${theme.id} "${theme.name}" (${theme.role}), dry run:`);
-      if (record.product) say(`${record.product.handle}: back to template suffix ${record.product.before.templateSuffix ?? '(default)'}, status ${record.product.before.status}`);
+      if (record.product) say(`${record.product.handle}: back to template suffix ${record.product.before.templateSuffix ?? '(default)'}, status ${record.product.before.status} (a status changed by hand stays; a deleted or re-templated one is left alone)`);
       list('delete (added by this push)', toDelete);
       list('restore (updated by this push)', toRestore.map((u) => `${u.path} from staging ${u.restoreFrom.slice(0, 7)}`));
       say('nothing else on live is touched');
@@ -357,10 +357,7 @@ async function rollback(store: Store, id: string, dryRun: boolean, at?: string):
       restored[u.path] = bytes;
     }
     // 1. the product (or page) first, so nothing live points at a template about to go
-    if (record.product) {
-      await restoreProduct(store, record);
-      say(`${record.product.handle}: back to template suffix ${record.product.before.templateSuffix ?? '(default)'}, status ${record.product.before.status}`);
-    }
+    if (record.product) say(await restoreProduct(store, record));
     // 2. delete what the push added, 3. restore what it updated
     const refused: string[] = [];
     const attempt = (what: string, run: () => string[]): void => {
