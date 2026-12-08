@@ -1,6 +1,6 @@
 // PDP Studio's API. Reads come from GitHub (staging repo + workflow runs); "Generate PDP" starts pdp-build.yml and the
 // admin buttons start pdp-sync.yml. Nothing here writes to Shopify or to a repo: every write is a workflow run, and every
-// live write still waits for a reviewer of the pdp-sync-live environment in GitHub.
+// live write runs in the pdp-sync-live environment (main only), started by an admin's click here.
 import { gzipSync } from 'node:zlib';
 import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
@@ -226,7 +226,7 @@ app.get('/runs/:id', async (c) => {
   return c.json<RunDetail>({ ...run, steps: stepsOf(run, jobs) });
 });
 
-// --- admin: each one starts pdp-sync.yml; the live write inside it waits for a pdp-sync-live reviewer ------------------
+// --- admin: each one starts pdp-sync.yml; the live write inside it runs as soon as an admin clicks ------------------
 
 const sync = async (c: C, store: StoreFacts, what: 'push' | 'publish' | 'rollback' | 'pull' | 'skeleton', target: string, inputs: Record<string, string>) => {
   const id = await dispatch(c.env.GITHUB_TOKEN, c.env.PDP_SYNC_REPO, 'pdp-sync.yml', { store: store.key, command: what, requested_by: c.var.me.email, ...inputs });

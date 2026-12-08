@@ -8,7 +8,7 @@ Studio page ── /api ──> API (server/) ──> GitHub API
                                           └─ starts: pdp-build.yml (Generate PDP), pdp-sync.yml (Publish, Turn on, Undo, Bring live into staging)
 ```
 
-The API never writes to Shopify or to a repo itself. Every write is a GitHub Actions run, and every live write still waits for a reviewer of the `pdp-sync-live` environment in GitHub.
+The API never writes to Shopify or to a repo itself. Every write is a GitHub Actions run, and every live write runs in the `pdp-sync-live` environment, which only `main` may use. An admin's click (and the confirm box) is the approval: the environment has no required reviewers.
 
 ## What works and what is switched off
 
@@ -34,7 +34,7 @@ The API never writes to Shopify or to a repo itself. Every write is a GitHub Act
 2. **pull job**: checks the request (`build-check`), then brings live into staging (rule 4).
 3. **build job** (environment `pdp-build`): Claude Code runs Kyle's `pdp-angle-builder` skill on a read-only checkout of staging at the pulled commit. This job holds no Shopify credential and no token that can push. Claude may only add `<slug>-*` files and the one template; it writes a report.
 4. **land job**: `land` copies only what the rules allow (`src/studio.ts` `checkLanding`: added files only, named for the page, no shared or protected paths, a valid template of at most 25 sections with defined block types), commits it to staging with notes in `.pdp-studio/<kind>.<slug>.json`, then runs `plan` to say whether it can go live. Anything else refuses the whole build.
-5. **Publish** (admin) runs `pdp-sync.yml push`. **Turn on** runs `publish` with a product (from the store's list) or an existing page handle; the checkout test runs there. **Undo** runs `rollback`; it finds the product or page by its id, so one hidden, renamed or deleted by hand still undoes (a status changed by hand stays). Each waits for a `pdp-sync-live` reviewer.
+5. **Publish** (admin) runs `pdp-sync.yml push`. **Turn on** runs `publish` with a product (from the store's list) or an existing page handle; the checkout test runs there. **Undo** runs `rollback`; it finds the product or page by its id, so one hidden, renamed or deleted by hand still undoes (a status changed by hand stays).
 
 ## Set up (one time, by a repo admin)
 
@@ -44,7 +44,7 @@ The API never writes to Shopify or to a repo itself. Every write is a GitHub Act
   - Secrets: `ANTHROPIC_API_KEY` (or `CLAUDE_CODE_OAUTH_TOKEN`), `BUILD_READ_TOKEN` (fine-grained, read-only: Contents on the staging repo and on `KairosBrands/brand-brain`), optional `CLAUDE_MCP_CONFIG` (MCP servers as JSON, e.g. Firecrawl; their tools are allowed by name).
   - Variables: `PDP_BUILD_MODEL` (optional), `PDP_BUILD_BUDGET_USD` (default 40, per build).
 - Environment **`pdp-sync-read`** (`pdp-sync.yml` plan job, the build's pull and land jobs), deployment branches limited to `main`: secrets `SHOPIFY_CLI_THEME_TOKEN` (Theme Access password) and `STAGING_REPO_TOKEN` (fine-grained, Contents read and write on the staging repo: pull and land commit there).
-- Environment **`pdp-sync-live`** (Publish, Turn on, Undo), deployment branches limited to `main`, **required reviewers** (the people who approve live writes): secrets `SHOPIFY_CLI_THEME_TOKEN`, `STAGING_REPO_TOKEN`, `PDP_SYNC_CLIENT_ID`, `PDP_SYNC_CLIENT_SECRET` (`docs/CONNECTOR-APP.md`).
+- Environment **`pdp-sync-live`** (Publish, Turn on, Undo), deployment branches limited to `main`, no required reviewers (PDP Studio's admin buttons are the approval; add reviewers here to get a GitHub approval step back): secrets `SHOPIFY_CLI_THEME_TOKEN`, `STAGING_REPO_TOKEN`, `PDP_SYNC_CLIENT_ID`, `PDP_SYNC_CLIENT_SECRET` (`docs/CONNECTOR-APP.md`).
 
 ### The Studio's GitHub token (`GITHUB_TOKEN`)
 

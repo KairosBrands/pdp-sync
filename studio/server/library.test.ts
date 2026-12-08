@@ -129,7 +129,7 @@ test('run steps: the build shows its five numbered steps in order', () => {
     { name: 'build', status: 'in_progress', conclusion: null, steps: [{ name: '2. Research and write the page with Claude', status: 'in_progress', conclusion: null }] },
   ]);
   assert.deepEqual(steps.map((s) => s.state), ['done', 'running', 'pending', 'pending', 'pending']);
-  assert.deepEqual(stepsOf(run('push · ripping · x', 'waiting', null), [{ name: 'plan', status: 'completed', conclusion: 'success' }, { name: 'live', status: 'waiting', conclusion: null }]).map((s) => s.name), ['Check against live', 'Write to live (after approval)']);
+  assert.deepEqual(stepsOf(run('push · ripping · x', 'waiting', null), [{ name: 'plan', status: 'completed', conclusion: 'success' }, { name: 'live', status: 'waiting', conclusion: null }]).map((s) => s.name), ['Check against live', 'Write to live']);
 });
 
 test('skeleton sections: in page order, with their heading when they have one', () => {

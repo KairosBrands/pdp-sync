@@ -81,8 +81,8 @@ export function stepsOf(run: RunInfo, jobs: GhJob[]): RunDetail['steps'] {
       seen.set(m[2], step.status === 'completed' ? (step.conclusion === 'success' ? 'done' : step.conclusion === 'skipped' ? 'skipped' : 'failed') : step.status === 'in_progress' ? 'running' : 'pending');
     }
   if (run.what === 'build') return BUILD_STEPS.map((name) => ({ name, state: seen.get(name) ?? 'pending' }));
-  // pdp-sync.yml has no numbered steps: its two jobs are the steps (check, then the live write a reviewer approves).
-  return jobs.map((j) => ({ name: j.name === 'plan' ? 'Check against live' : j.name === 'live' ? 'Write to live (after approval)' : j.name, state: j.status === 'completed' ? (j.conclusion === 'success' ? 'done' : j.conclusion === 'skipped' ? 'skipped' : 'failed') : j.status === 'in_progress' ? 'running' : 'pending' }));
+  // pdp-sync.yml has no numbered steps: its two jobs are the steps (check, then the live write).
+  return jobs.map((j) => ({ name: j.name === 'plan' ? 'Check against live' : j.name === 'live' ? 'Write to live' : j.name, state: j.status === 'completed' ? (j.conclusion === 'success' ? 'done' : j.conclusion === 'skipped' ? 'skipped' : 'failed') : j.status === 'in_progress' ? 'running' : 'pending' }));
 }
 
 /** Section names of a template, in page order, for the skeleton preview. */
