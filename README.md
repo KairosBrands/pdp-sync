@@ -56,4 +56,4 @@ Kyle's Studio front end runs on top of this app: `studio/` (Next.js on Vercel: R
 3. A page that is already live can be updated, but only files the builder created (`.page-clone/owned.json` in the theme repo). Nothing else is ever overwritten.
 4. Live is synced into staging before every build.
 5. One live theme and one staging theme per store.
-6. After each push, an add-to-cart > checkout test runs on the live URL: it must land on the store's checkout, clear the cart and place no order. For wellnessplanned.com that is Shopify's own checkout (`/checkouts/...` on the store domain): Reign belongs to wellness-planned.com, a different store (SP-4676, SP-4760). Henry to confirm.
+6. After each push, an add-to-cart > checkout test runs on the live URL: it must land on the store's checkout, clear the cart and place no order. For wellnessplanned.com that is Shopify's own checkout (`/checkouts/...` on the store domain): Reign belongs to wellness-planned.com, a different store (SP-4676, SP-4760). Confirmed by Henry, 8 Dec 2026.
