@@ -1,12 +1,15 @@
 # Runs pdp-sync for a person who starts it by hand. Anything that writes to the live store runs in the pdp-sync-live environment.
 #
 # Set up by the repo admin (Henry), not by this file:
-#   Environment "pdp-sync-read": deployment branches limited to main. Secrets: SHOPIFY_CLI_THEME_TOKEN, STAGING_REPO_TOKEN.
-#   Environment "pdp-sync-live": deployment branches limited to main (no reviewers: a PDP Studio admin's click is the approval). Secrets: SHOPIFY_CLI_THEME_TOKEN,
-#     STAGING_REPO_TOKEN, PDP_SYNC_CLIENT_ID, PDP_SYNC_CLIENT_SECRET.
-#   SHOPIFY_CLI_THEME_TOKEN: a Theme Access password issued for this app only. Shopify has no read-only or per-theme
-#     password, so the read environment holds a write-capable one too; put reviewers on "pdp-sync-read" as well if that matters.
-#   STAGING_REPO_TOKEN: a token that may push to main of the store's theme repo (pull and the state commits need it).
+#   Environment "pdp-sync-read": deployment branches limited to main. Secrets: SHOPIFY_CLI_THEME_TOKEN_<STORE>, STAGING_REPO_TOKEN.
+#   Environment "pdp-sync-live": deployment branches limited to main (no reviewers: a PDP Studio admin's click is the approval). Secrets:
+#     SHOPIFY_CLI_THEME_TOKEN_<STORE>, STAGING_REPO_TOKEN, PDP_SYNC_CLIENT_ID_<STORE>, PDP_SYNC_CLIENT_SECRET_<STORE>.
+#   <STORE> is the store file's name in capitals: stores/aloriaco.json -> SHOPIFY_CLI_THEME_TOKEN_ALORIACO. Store-specific
+#     secrets never fall back to another store's. The one exception: "ripping", set up before there was a second store, may
+#     still use the unsuffixed SHOPIFY_CLI_THEME_TOKEN, PDP_SYNC_CLIENT_ID and PDP_SYNC_CLIENT_SECRET.
+#   SHOPIFY_CLI_THEME_TOKEN_<STORE>: a Theme Access password issued for this app only, from that store. Shopify has no read-only or
+#     per-theme password, so the read environment holds a write-capable one too; put reviewers on "pdp-sync-read" as well if that matters.
+#   STAGING_REPO_TOKEN: a token that may push to main of every store's theme repo (pull and the state commits need it).
 name: pdp-sync
 # PDP Studio reads runs by this title: <command> · <store> · <template or push id>.
 run-name: "${{ inputs.command }} · ${{ inputs.store }} · ${{ inputs.template || inputs.push_id || 'all' }}"
@@ -78,7 +81,7 @@ jobs:
       - name: Read-only check, or the pull, or adding a skeleton to staging
         id: run
         env:
-          SHOPIFY_CLI_THEME_TOKEN: ${{ secrets.SHOPIFY_CLI_THEME_TOKEN }}
+          SHOPIFY_CLI_THEME_TOKEN: ${{ secrets[format('SHOPIFY_CLI_THEME_TOKEN_{0}', inputs.store)] || (inputs.store == 'ripping' && secrets.SHOPIFY_CLI_THEME_TOKEN || '') }}
           STORE: ${{ inputs.store }}
           COMMAND: ${{ inputs.command }}
           TEMPLATE: ${{ inputs.template }}
@@ -87,6 +90,8 @@ jobs:
           SKELETON: ${{ inputs.skeleton }}
           PDP_SYNC_BY: ${{ inputs.requested_by }}
         run: |
+          need() { [ -n "${!1}" ] || { echo "::error::No $1 for store '$STORE': add the secret $1_${STORE^^} to the '$2' environment (docs/STUDIO.md)"; exit 1; }; }
+          need SHOPIFY_CLI_THEME_TOKEN pdp-sync-read
           case "$COMMAND" in
             pull) node src/cli.ts pull --store "$STORE" ;;
             skeleton) node src/cli.ts skeleton-add --store "$STORE" --data "$SKELETON" ;;
@@ -121,9 +126,9 @@ jobs:
       - name: Write to live
         env:
           PDP_SYNC_ALLOW_LIVE: "1"
-          SHOPIFY_CLI_THEME_TOKEN: ${{ secrets.SHOPIFY_CLI_THEME_TOKEN }}
-          PDP_SYNC_CLIENT_ID: ${{ secrets.PDP_SYNC_CLIENT_ID }}
-          PDP_SYNC_CLIENT_SECRET: ${{ secrets.PDP_SYNC_CLIENT_SECRET }}
+          SHOPIFY_CLI_THEME_TOKEN: ${{ secrets[format('SHOPIFY_CLI_THEME_TOKEN_{0}', inputs.store)] || (inputs.store == 'ripping' && secrets.SHOPIFY_CLI_THEME_TOKEN || '') }}
+          PDP_SYNC_CLIENT_ID: ${{ secrets[format('PDP_SYNC_CLIENT_ID_{0}', inputs.store)] || (inputs.store == 'ripping' && secrets.PDP_SYNC_CLIENT_ID || '') }}
+          PDP_SYNC_CLIENT_SECRET: ${{ secrets[format('PDP_SYNC_CLIENT_SECRET_{0}', inputs.store)] || (inputs.store == 'ripping' && secrets.PDP_SYNC_CLIENT_SECRET || '') }}
           STORE: ${{ inputs.store }}
           COMMAND: ${{ inputs.command }}
           TEMPLATE: ${{ inputs.template }}
@@ -133,6 +138,9 @@ jobs:
           AT: ${{ needs.plan.outputs.commit }}
           PDP_SYNC_BY: ${{ inputs.requested_by }}
         run: |
+          need() { [ -n "${!1}" ] || { echo "::error::No $1 for store '$STORE': add the secret $1_${STORE^^} to the '$2' environment (docs/STUDIO.md)"; exit 1; }; }
+          need SHOPIFY_CLI_THEME_TOKEN pdp-sync-live
+          case "$COMMAND" in publish|rollback) need PDP_SYNC_CLIENT_ID pdp-sync-live; need PDP_SYNC_CLIENT_SECRET pdp-sync-live ;; esac
           case "$COMMAND" in
             push) node src/cli.ts push --store "$STORE" --at "$AT" --template "$TEMPLATE" $(for f in $INCLUDE; do printf -- '--include %s ' "$f"; done) ;;
             publish) node src/cli.ts publish --store "$STORE" --at "$AT" --push "$PUSH_ID" --handle "$HANDLE" ;;

@@ -7,9 +7,10 @@
 #             the page's notes under .pdp-studio/, then runs `plan` so the run says whether the page can be published.
 #
 # Set up by the repo admin, not by this file (docs/STUDIO.md):
-#   Environment "pdp-sync-read" (already used by pdp-sync.yml): SHOPIFY_CLI_THEME_TOKEN, STAGING_REPO_TOKEN.
-#   Environment "pdp-build": ANTHROPIC_API_KEY (or CLAUDE_CODE_OAUTH_TOKEN), BUILD_READ_TOKEN (read-only on the staging
-#     repo and KairosBrands/brand-brain), optional CLAUDE_MCP_CONFIG (MCP servers as JSON, e.g. Firecrawl). Variables:
+#   Environment "pdp-sync-read" (already used by pdp-sync.yml): SHOPIFY_CLI_THEME_TOKEN_<STORE>, STAGING_REPO_TOKEN (see the
+#     notes at the top of pdp-sync.yml on <STORE>).
+#   Environment "pdp-build": ANTHROPIC_API_KEY (or CLAUDE_CODE_OAUTH_TOKEN), BUILD_READ_TOKEN (read-only on every store's
+#     staging repo and KairosBrands/brand-brain), optional CLAUDE_MCP_CONFIG (MCP servers as JSON, e.g. Firecrawl). Variables:
 #     PDP_BUILD_MODEL (optional), PDP_BUILD_BUDGET_USD (default 40).
 name: pdp-build
 # PDP Studio reads runs by this title: build · <store> · <template>.
@@ -74,9 +75,10 @@ jobs:
       - name: 1. Bring live into staging
         id: pull
         env:
-          SHOPIFY_CLI_THEME_TOKEN: ${{ secrets.SHOPIFY_CLI_THEME_TOKEN }}
+          SHOPIFY_CLI_THEME_TOKEN: ${{ secrets[format('SHOPIFY_CLI_THEME_TOKEN_{0}', inputs.store)] || (inputs.store == 'ripping' && secrets.SHOPIFY_CLI_THEME_TOKEN || '') }}
           STORE: ${{ inputs.store }}
         run: |
+          [ -n "$SHOPIFY_CLI_THEME_TOKEN" ] || { echo "::error::No SHOPIFY_CLI_THEME_TOKEN for store '$STORE': add the secret SHOPIFY_CLI_THEME_TOKEN_${STORE^^} to the 'pdp-sync-read' environment (docs/STUDIO.md)"; exit 1; }
           node src/cli.ts pull --store "$STORE"
           echo "commit=$(git -C "work/$STORE/staging" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
@@ -209,10 +211,11 @@ jobs:
         run: node src/cli.ts land --store "$STORE" --template "$TEMPLATE" --skeleton "$SKELETON" --request "$REQUEST" --from out --run "$GITHUB_RUN_ID"
       - name: 5. Check it can go live
         env:
-          SHOPIFY_CLI_THEME_TOKEN: ${{ secrets.SHOPIFY_CLI_THEME_TOKEN }}
+          SHOPIFY_CLI_THEME_TOKEN: ${{ secrets[format('SHOPIFY_CLI_THEME_TOKEN_{0}', inputs.store)] || (inputs.store == 'ripping' && secrets.SHOPIFY_CLI_THEME_TOKEN || '') }}
           STORE: ${{ inputs.store }}
           TEMPLATE: ${{ inputs.template }}
         run: |
+          [ -n "$SHOPIFY_CLI_THEME_TOKEN" ] || { echo "::error::No SHOPIFY_CLI_THEME_TOKEN for store '$STORE': add the secret SHOPIFY_CLI_THEME_TOKEN_${STORE^^} to the 'pdp-sync-read' environment (docs/STUDIO.md)"; exit 1; }
           set +e
           node src/cli.ts plan --store "$STORE" --template "$TEMPLATE" | tee plan.txt
           code=${PIPESTATUS[0]}
