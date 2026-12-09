@@ -10,7 +10,7 @@ New custom apps can only be made in the Dev Dashboard; the admin's "Develop apps
 
 ## Steps (a store staff account with app development permission)
 
-1. Shopify admin of `7cmn5d-cn` > Settings > Apps > Develop apps > Build apps in Dev Dashboard.
+1. Shopify admin of the store (Ripping: `7cmn5d-cn`, Aloriaco: `whc1m0-z6`) > Settings > Apps > Develop apps > Build apps in Dev Dashboard.
 2. Create app > Start from Dev Dashboard. Name: `PDP Sync`. Create.
 3. Versions > Create version:
    - App URL: leave the default (the app has no admin screen).
@@ -18,15 +18,15 @@ New custom apps can only be made in the Dev Dashboard; the admin's "Develop apps
    - Webhooks API version: `2026-10`.
    - Scopes: `read_products`, `write_products`, `read_online_store_pages`, `write_online_store_pages`, `read_files`, `write_files`. Nothing else. No `read_themes` or `write_themes`.
    - Release.
-4. Install app > the store `7cmn5d-cn` > Install.
+4. Install app > that store > Install.
 5. Settings > Credentials: the client ID and secret. They go into:
-   - GitHub, environment `pdp-sync-live`: secrets `PDP_SYNC_CLIENT_ID`, `PDP_SYNC_CLIENT_SECRET`.
+   - GitHub, environment `pdp-sync-live`: secrets `PDP_SYNC_CLIENT_ID_<STORE>`, `PDP_SYNC_CLIENT_SECRET_<STORE>` (`<STORE>` = the store file's name in capitals, e.g. `ALORIACO`; Ripping may keep the unsuffixed names, `docs/STUDIO.md`).
    - Locally, only in the shell of the person running `publish` or `rollback`, for that command.
    - Never into a file in a repo, a chat, a task comment, or a shell an AI agent runs.
 6. Check it (read-only, prints scope names only):
 
    ```
-   node src/cli.ts access --store ripping
+   node src/cli.ts access --store <store>
    ```
 
    `READY: products, pages and Files, no theme access` means done. `PROBLEM: has write_themes` means the version was released with a theme scope: release a new version without it, then uninstall and reinstall the app (a version that only removes scopes is not applied otherwise).

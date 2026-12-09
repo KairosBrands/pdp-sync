@@ -41,17 +41,18 @@ The API never writes to Shopify or to a repo itself. Every write is a GitHub Act
 ### GitHub (KairosBrands/pdp-sync)
 
 - Environment **`pdp-build`**, deployment branches limited to `main`:
-  - Secrets: `ANTHROPIC_API_KEY` (or `CLAUDE_CODE_OAUTH_TOKEN`), `BUILD_READ_TOKEN` (fine-grained, read-only: Contents on the staging repo and on `KairosBrands/brand-brain`), optional `CLAUDE_MCP_CONFIG` (MCP servers as JSON, e.g. Firecrawl; their tools are allowed by name).
+  - Secrets: `ANTHROPIC_API_KEY` (or `CLAUDE_CODE_OAUTH_TOKEN`), `BUILD_READ_TOKEN` (fine-grained, read-only: Contents on every store's staging repo and on `KairosBrands/brand-brain`), optional `CLAUDE_MCP_CONFIG` (MCP servers as JSON, e.g. Firecrawl; their tools are allowed by name).
   - Variables: `PDP_BUILD_MODEL` (optional), `PDP_BUILD_BUDGET_USD` (default 40, per build).
-- Environment **`pdp-sync-read`** (`pdp-sync.yml` plan job, the build's pull and land jobs), deployment branches limited to `main`: secrets `SHOPIFY_CLI_THEME_TOKEN` (Theme Access password) and `STAGING_REPO_TOKEN` (fine-grained, Contents read and write on the staging repo: pull and land commit there).
-- Environment **`pdp-sync-live`** (Publish, Turn on, Undo), deployment branches limited to `main`, no required reviewers (PDP Studio's admin buttons are the approval; add reviewers here to get a GitHub approval step back): secrets `SHOPIFY_CLI_THEME_TOKEN`, `STAGING_REPO_TOKEN`, `PDP_SYNC_CLIENT_ID`, `PDP_SYNC_CLIENT_SECRET` (`docs/CONNECTOR-APP.md`).
+- Environment **`pdp-sync-read`** (`pdp-sync.yml` plan job, the build's pull and land jobs), deployment branches limited to `main`: secrets `SHOPIFY_CLI_THEME_TOKEN_<STORE>` (that store's Theme Access password, one per store) and `STAGING_REPO_TOKEN` (fine-grained, Contents read and write on every store's staging repo: pull and land commit there).
+- Environment **`pdp-sync-live`** (Publish, Turn on, Undo), deployment branches limited to `main`, no required reviewers (PDP Studio's admin buttons are the approval; add reviewers here to get a GitHub approval step back): secrets `SHOPIFY_CLI_THEME_TOKEN_<STORE>`, `STAGING_REPO_TOKEN`, `PDP_SYNC_CLIENT_ID_<STORE>`, `PDP_SYNC_CLIENT_SECRET_<STORE>` (`docs/CONNECTOR-APP.md`).
+- `<STORE>` is the store file's name in capitals: `stores/aloriaco.json` → `SHOPIFY_CLI_THEME_TOKEN_ALORIACO`, `PDP_SYNC_CLIENT_ID_ALORIACO`, `PDP_SYNC_CLIENT_SECRET_ALORIACO`. Store file names are lowercase letters, digits and `_` so they make valid secret names. A store's run never borrows another store's secret: a missing one stops the run and names the secret to add. The one exception is `ripping`, set up before there was a second store: it may keep the unsuffixed `SHOPIFY_CLI_THEME_TOKEN`, `PDP_SYNC_CLIENT_ID` and `PDP_SYNC_CLIENT_SECRET` (the `_RIPPING` names win when both exist).
 
 ### The Studio's GitHub token (`GITHUB_TOKEN`)
 
 Fine-grained token, resource owner KairosBrands:
 
 - `KairosBrands/pdp-sync`: Actions read and write (start workflows, read runs).
-- Each store's staging repo (Ripping: `KairosBrands/Revella-base-theme`): Contents read.
+- Each store's staging repo (Ripping: `KairosBrands/Revella-base-theme`; Aloriaco: `KairosBrands/aloria-theme`): Contents read.
 
 Nothing else. It cannot push, and it never reaches the page.
 
@@ -94,6 +95,8 @@ Never set `DEV_USER` on Vercel. It only works under `npm run dev` on localhost a
 ### A store in the Studio
 
 `stores/<key>.json` gets a `studio` part (Ripping's is the example): `brand`, `checkout`, `bundles`, `products` (handles a product page can be shown on, first = default), `previewPage` (a live page that previews page templates through `?view=`), `brandBrain` (`brands/<name>` or `null`) and `skeletons` (`id`, `name`, `for`, `template`, `example`). Skeletons uploaded in the Studio live in staging (`.pdp-studio/skeletons/`) and come after these; an upload never replaces one with the same id. The Studio bundles `stores/*.json` at build time (one import per store in `studio/server/stores.ts`), so a store change needs a deploy.
+
+Adding a store: its staging repo connected to a draft theme with Shopify's GitHub integration; a Theme Access password and a "PDP Sync" app made from that store's own admin (`docs/CONNECTOR-APP.md`); `stores/<key>.json` and its import in `studio/server/stores.ts`; the three tokens (`STAGING_REPO_TOKEN`, `BUILD_READ_TOKEN`, the Studio's `GITHUB_TOKEN`) extended to its staging repo; its `_<STORE>` secrets in `pdp-sync-read` and `pdp-sync-live`; its key in people's `stores` in `TEAM`; then a deploy.
 
 ## Run it locally
 

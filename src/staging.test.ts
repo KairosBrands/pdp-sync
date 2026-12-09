@@ -29,3 +29,17 @@ test('push record: the published product or page must match the template kind', 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('every store file loads, and its name makes a valid per-store secret name (SHOPIFY_CLI_THEME_TOKEN_<STORE>)', async () => {
+  const { loadStore } = await import('./staging.ts');
+  const { loadStudio } = await import('./studio.ts');
+  const dir = path.join(import.meta.dirname, '..', 'stores');
+  const names = fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => path.basename(f, '.json'));
+  assert.ok(names.includes('aloriaco') && names.includes('ripping'));
+  for (const name of names) {
+    assert.match(name, /^[a-z0-9_]+$/, `stores/${name}.json: the workflows read secrets named after it, so lowercase letters, digits and _ only`);
+    const store = loadStore(name);
+    assert.equal(store.key, name);
+    assert.ok(loadStudio(store).skeletons.length > 0);
+  }
+});

@@ -1,0 +1,60 @@
+{
+  "name": "Aloriaco",
+  "store": "whc1m0-z6.myshopify.com",
+  "domain": "aloriaco.com",
+  "liveThemeId": 190188126390,
+  "liveThemeName": "Aloriaco-Theme-Vip_2026-12-05",
+  "stagingThemeId": 190177280182,
+  "stagingRepo": "https://github.com/KairosBrands/aloria-theme.git",
+  "stagingBranch": "main",
+  "checkoutHost": "aloriaco.com",
+  "protected": [
+    "sections/header.liquid",
+    "sections/footer.liquid",
+    "sections/header-group.json",
+    "sections/footer-group.json",
+    "sections/bio-header-group.json",
+    "sections/bio-footer-group.json",
+    "sections/cart-drawer.liquid",
+    "sections/main-cart-items.liquid",
+    "sections/main-cart-footer.liquid",
+    "snippets/cart-drawer.liquid",
+    "snippets/oc-cart-look.liquid",
+    "snippets/meta-tags.liquid"
+  ],
+  "studio": {
+    "brand": "Aloriaco",
+    "checkout": "Shopify checkout on aloriaco.com",
+    "bundles": "Kaching Bundles is installed and its widget shows on the live product pages. Deals are set by hand in the Kaching app (it has no API), so a new page's deal is a manual step after Turn on.",
+    "products": [
+      "aloria-all-in-one-cream",
+      "aloria-aged-odorless-garlic",
+      "aloria-pinnacle-insoles-plantar-fasciitis-heel-pain-relief-orthotic"
+    ],
+    "previewPage": "contact",
+    "brandBrain": null,
+    "skeletons": [
+      {
+        "id": "cream",
+        "name": "All-In-One Cream PDP",
+        "for": "A new market or angle on the All-In-One Cream product page",
+        "template": "templates/product.all-in-one-cream.json",
+        "example": "https://aloriaco.com/products/aloria-all-in-one-cream"
+      },
+      {
+        "id": "garlic",
+        "name": "Aged Garlic PDP",
+        "for": "A new market or angle on the Aged Odorless Garlic product page",
+        "template": "templates/product.aged-odorless-garlic.json",
+        "example": "https://aloriaco.com/products/aloria-aged-odorless-garlic"
+      },
+      {
+        "id": "insoles",
+        "name": "Pinnacle Insoles PDP",
+        "for": "A new market or angle on the Pinnacle Insoles product page",
+        "template": "templates/product.pinnacle-insoles.json",
+        "example": "https://aloriaco.com/products/aloria-pinnacle-insoles-plantar-fasciitis-heel-pain-relief-orthotic"
+      }
+    ]
+  }
+}
